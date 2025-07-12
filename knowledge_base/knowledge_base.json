@@ -1,0 +1,780 @@
+[
+  {
+    "category": "Basic Configuration",
+    "subcategory": "Interface Configuration",
+    "vendor": "Cisco",
+    "device_type": "cisco_ios",
+    "scenario": "Configure basic interface with IP address",
+    "commands": [
+      "configure terminal",
+      "interface gigabitethernet0/0",
+      "ip address 192.168.1.1 255.255.255.0",
+      "no shutdown",
+      "exit"
+    ],
+    "prerequisites": [
+      "Physical connection",
+      "Administrative access"
+    ],
+    "verification": [
+      "show ip interface brief",
+      "ping 192.168.1.1"
+    ],
+    "troubleshooting": [
+      "Check cable",
+      "Verify IP configuration"
+    ],
+    "tags": [
+      "interface",
+      "ip",
+      "basic"
+    ],
+    "difficulty": "Beginner",
+    "estimated_time": "5 minutes"
+  },
+  {
+    "category": "Routing",
+    "subcategory": "Static Routing",
+    "vendor": "Cisco",
+    "device_type": "cisco_ios",
+    "scenario": "Configure static route",
+    "commands": [
+      "configure terminal",
+      "ip route 10.0.0.0 255.0.0.0 192.168.1.1",
+      "exit"
+    ],
+    "prerequisites": [
+      "Interface configuration",
+      "Next hop reachability"
+    ],
+    "verification": [
+      "show ip route",
+      "ping 10.0.0.1"
+    ],
+    "troubleshooting": [
+      "Check routing table",
+      "Verify next hop"
+    ],
+    "tags": [
+      "routing",
+      "static",
+      "network"
+    ],
+    "difficulty": "Intermediate",
+    "estimated_time": "10 minutes"
+  },
+  {
+    "category": "Security",
+    "subcategory": "Access Control",
+    "vendor": "Cisco",
+    "device_type": "cisco_ios",
+    "scenario": "Configure standard access list",
+    "commands": [
+      "configure terminal",
+      "access-list 10 permit 192.168.1.0 0.0.0.255",
+      "access-list 10 deny any",
+      "interface gigabitethernet0/1",
+      "ip access-group 10 in",
+      "exit"
+    ],
+    "prerequisites": [
+      "Interface configuration",
+      "Security policy"
+    ],
+    "verification": [
+      "show access-lists",
+      "show ip interface"
+    ],
+    "troubleshooting": [
+      "Check ACL order",
+      "Verify application"
+    ],
+    "tags": [
+      "security",
+      "acl",
+      "access-control"
+    ],
+    "difficulty": "Intermediate",
+    "estimated_time": "15 minutes"
+  },
+  {
+    "category": "Web Services",
+    "subcategory": "Web Server",
+    "vendor": "Linux",
+    "device_type": "linux",
+    "scenario": "Install and configure Nginx web server",
+    "commands": [
+      "sudo apt update",
+      "sudo apt install -y nginx",
+      "sudo systemctl start nginx",
+      "sudo systemctl enable nginx",
+      "sudo ufw allow 'Nginx Full'"
+    ],
+    "prerequisites": [
+      "sudo access",
+      "Internet connectivity"
+    ],
+    "verification": [
+      "systemctl status nginx",
+      "curl http://localhost"
+    ],
+    "troubleshooting": [
+      "Check service status",
+      "Verify firewall rules"
+    ],
+    "tags": [
+      "web",
+      "nginx",
+      "service"
+    ],
+    "difficulty": "Beginner",
+    "estimated_time": "10 minutes"
+  },
+  {
+    "category": "Database",
+    "subcategory": "SQL Database",
+    "vendor": "Linux",
+    "device_type": "linux",
+    "scenario": "Install and configure MySQL database",
+    "commands": [
+      "sudo apt update",
+      "sudo apt install -y mysql-server",
+      "sudo systemctl start mysql",
+      "sudo systemctl enable mysql",
+      "sudo mysql_secure_installation"
+    ],
+    "prerequisites": [
+      "sudo access",
+      "Sufficient disk space"
+    ],
+    "verification": [
+      "systemctl status mysql",
+      "mysql -u root -p"
+    ],
+    "troubleshooting": [
+      "Check service logs",
+      "Verify configuration"
+    ],
+    "tags": [
+      "database",
+      "mysql",
+      "service"
+    ],
+    "difficulty": "Intermediate",
+    "estimated_time": "20 minutes"
+  },
+  {
+    "category": "Containerization",
+    "subcategory": "Docker",
+    "vendor": "Linux",
+    "device_type": "linux",
+    "scenario": "Install Docker and run container",
+    "commands": [
+      "sudo apt update",
+      "sudo apt install -y docker.io",
+      "sudo systemctl start docker",
+      "sudo systemctl enable docker",
+      "sudo usermod -aG docker $USER",
+      "docker run hello-world"
+    ],
+    "prerequisites": [
+      "sudo access",
+      "Internet connectivity"
+    ],
+    "verification": [
+      "docker --version",
+      "docker ps"
+    ],
+    "troubleshooting": [
+      "Check Docker daemon",
+      "Verify user permissions"
+    ],
+    "tags": [
+      "docker",
+      "container",
+      "service"
+    ],
+    "difficulty": "Intermediate",
+    "estimated_time": "15 minutes"
+  },
+  {
+    "category": "Security",
+    "subcategory": "Security Management",
+    "vendor": "Cisco",
+    "device_type": "cisco_ios",
+    "scenario": "Configure security for cisco_ios",
+    "commands": [
+      "# Security configuration for cisco_ios"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show security",
+      "verify security"
+    ],
+    "troubleshooting": [
+      "Check security logs",
+      "Verify security config"
+    ],
+    "tags": [
+      "security",
+      "cisco_ios",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Security",
+    "subcategory": "Security Management",
+    "vendor": "Linux",
+    "device_type": "linux",
+    "scenario": "Configure security for linux",
+    "commands": [
+      "# Security configuration for linux"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show security",
+      "verify security"
+    ],
+    "troubleshooting": [
+      "Check security logs",
+      "Verify security config"
+    ],
+    "tags": [
+      "security",
+      "linux",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Security",
+    "subcategory": "Security Management",
+    "vendor": "Paloalto",
+    "device_type": "paloalto_panos",
+    "scenario": "Configure security for paloalto_panos",
+    "commands": [
+      "# Security configuration for paloalto_panos"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show security",
+      "verify security"
+    ],
+    "troubleshooting": [
+      "Check security logs",
+      "Verify security config"
+    ],
+    "tags": [
+      "security",
+      "paloalto_panos",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Security",
+    "subcategory": "Security Management",
+    "vendor": "Fortinet",
+    "device_type": "fortinet",
+    "scenario": "Configure security for fortinet",
+    "commands": [
+      "# Security configuration for fortinet"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show security",
+      "verify security"
+    ],
+    "troubleshooting": [
+      "Check security logs",
+      "Verify security config"
+    ],
+    "tags": [
+      "security",
+      "fortinet",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Monitoring",
+    "subcategory": "Monitoring Management",
+    "vendor": "Cisco",
+    "device_type": "cisco_ios",
+    "scenario": "Configure monitoring for cisco_ios",
+    "commands": [
+      "# Monitoring configuration for cisco_ios"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show monitoring",
+      "verify monitoring"
+    ],
+    "troubleshooting": [
+      "Check monitoring logs",
+      "Verify monitoring config"
+    ],
+    "tags": [
+      "monitoring",
+      "cisco_ios",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Monitoring",
+    "subcategory": "Monitoring Management",
+    "vendor": "Linux",
+    "device_type": "linux",
+    "scenario": "Configure monitoring for linux",
+    "commands": [
+      "# Monitoring configuration for linux"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show monitoring",
+      "verify monitoring"
+    ],
+    "troubleshooting": [
+      "Check monitoring logs",
+      "Verify monitoring config"
+    ],
+    "tags": [
+      "monitoring",
+      "linux",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Monitoring",
+    "subcategory": "Monitoring Management",
+    "vendor": "Paloalto",
+    "device_type": "paloalto_panos",
+    "scenario": "Configure monitoring for paloalto_panos",
+    "commands": [
+      "# Monitoring configuration for paloalto_panos"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show monitoring",
+      "verify monitoring"
+    ],
+    "troubleshooting": [
+      "Check monitoring logs",
+      "Verify monitoring config"
+    ],
+    "tags": [
+      "monitoring",
+      "paloalto_panos",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Monitoring",
+    "subcategory": "Monitoring Management",
+    "vendor": "Fortinet",
+    "device_type": "fortinet",
+    "scenario": "Configure monitoring for fortinet",
+    "commands": [
+      "# Monitoring configuration for fortinet"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show monitoring",
+      "verify monitoring"
+    ],
+    "troubleshooting": [
+      "Check monitoring logs",
+      "Verify monitoring config"
+    ],
+    "tags": [
+      "monitoring",
+      "fortinet",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Backup",
+    "subcategory": "Backup Management",
+    "vendor": "Cisco",
+    "device_type": "cisco_ios",
+    "scenario": "Configure backup for cisco_ios",
+    "commands": [
+      "# Backup configuration for cisco_ios"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show backup",
+      "verify backup"
+    ],
+    "troubleshooting": [
+      "Check backup logs",
+      "Verify backup config"
+    ],
+    "tags": [
+      "backup",
+      "cisco_ios",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Backup",
+    "subcategory": "Backup Management",
+    "vendor": "Linux",
+    "device_type": "linux",
+    "scenario": "Configure backup for linux",
+    "commands": [
+      "# Backup configuration for linux"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show backup",
+      "verify backup"
+    ],
+    "troubleshooting": [
+      "Check backup logs",
+      "Verify backup config"
+    ],
+    "tags": [
+      "backup",
+      "linux",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Backup",
+    "subcategory": "Backup Management",
+    "vendor": "Paloalto",
+    "device_type": "paloalto_panos",
+    "scenario": "Configure backup for paloalto_panos",
+    "commands": [
+      "# Backup configuration for paloalto_panos"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show backup",
+      "verify backup"
+    ],
+    "troubleshooting": [
+      "Check backup logs",
+      "Verify backup config"
+    ],
+    "tags": [
+      "backup",
+      "paloalto_panos",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Backup",
+    "subcategory": "Backup Management",
+    "vendor": "Fortinet",
+    "device_type": "fortinet",
+    "scenario": "Configure backup for fortinet",
+    "commands": [
+      "# Backup configuration for fortinet"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show backup",
+      "verify backup"
+    ],
+    "troubleshooting": [
+      "Check backup logs",
+      "Verify backup config"
+    ],
+    "tags": [
+      "backup",
+      "fortinet",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Performance",
+    "subcategory": "Performance Management",
+    "vendor": "Cisco",
+    "device_type": "cisco_ios",
+    "scenario": "Configure performance for cisco_ios",
+    "commands": [
+      "# Performance configuration for cisco_ios"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show performance",
+      "verify performance"
+    ],
+    "troubleshooting": [
+      "Check performance logs",
+      "Verify performance config"
+    ],
+    "tags": [
+      "performance",
+      "cisco_ios",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Performance",
+    "subcategory": "Performance Management",
+    "vendor": "Linux",
+    "device_type": "linux",
+    "scenario": "Configure performance for linux",
+    "commands": [
+      "# Performance configuration for linux"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show performance",
+      "verify performance"
+    ],
+    "troubleshooting": [
+      "Check performance logs",
+      "Verify performance config"
+    ],
+    "tags": [
+      "performance",
+      "linux",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Performance",
+    "subcategory": "Performance Management",
+    "vendor": "Paloalto",
+    "device_type": "paloalto_panos",
+    "scenario": "Configure performance for paloalto_panos",
+    "commands": [
+      "# Performance configuration for paloalto_panos"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show performance",
+      "verify performance"
+    ],
+    "troubleshooting": [
+      "Check performance logs",
+      "Verify performance config"
+    ],
+    "tags": [
+      "performance",
+      "paloalto_panos",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Performance",
+    "subcategory": "Performance Management",
+    "vendor": "Fortinet",
+    "device_type": "fortinet",
+    "scenario": "Configure performance for fortinet",
+    "commands": [
+      "# Performance configuration for fortinet"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show performance",
+      "verify performance"
+    ],
+    "troubleshooting": [
+      "Check performance logs",
+      "Verify performance config"
+    ],
+    "tags": [
+      "performance",
+      "fortinet",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Troubleshooting",
+    "subcategory": "Troubleshooting Management",
+    "vendor": "Cisco",
+    "device_type": "cisco_ios",
+    "scenario": "Configure troubleshooting for cisco_ios",
+    "commands": [
+      "# Troubleshooting configuration for cisco_ios"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show troubleshooting",
+      "verify troubleshooting"
+    ],
+    "troubleshooting": [
+      "Check troubleshooting logs",
+      "Verify troubleshooting config"
+    ],
+    "tags": [
+      "troubleshooting",
+      "cisco_ios",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Troubleshooting",
+    "subcategory": "Troubleshooting Management",
+    "vendor": "Linux",
+    "device_type": "linux",
+    "scenario": "Configure troubleshooting for linux",
+    "commands": [
+      "# Troubleshooting configuration for linux"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show troubleshooting",
+      "verify troubleshooting"
+    ],
+    "troubleshooting": [
+      "Check troubleshooting logs",
+      "Verify troubleshooting config"
+    ],
+    "tags": [
+      "troubleshooting",
+      "linux",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Troubleshooting",
+    "subcategory": "Troubleshooting Management",
+    "vendor": "Paloalto",
+    "device_type": "paloalto_panos",
+    "scenario": "Configure troubleshooting for paloalto_panos",
+    "commands": [
+      "# Troubleshooting configuration for paloalto_panos"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show troubleshooting",
+      "verify troubleshooting"
+    ],
+    "troubleshooting": [
+      "Check troubleshooting logs",
+      "Verify troubleshooting config"
+    ],
+    "tags": [
+      "troubleshooting",
+      "paloalto_panos",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  },
+  {
+    "category": "Troubleshooting",
+    "subcategory": "Troubleshooting Management",
+    "vendor": "Fortinet",
+    "device_type": "fortinet",
+    "scenario": "Configure troubleshooting for fortinet",
+    "commands": [
+      "# Troubleshooting configuration for fortinet"
+    ],
+    "prerequisites": [
+      "Device access",
+      "Administrative privileges"
+    ],
+    "verification": [
+      "show troubleshooting",
+      "verify troubleshooting"
+    ],
+    "troubleshooting": [
+      "Check troubleshooting logs",
+      "Verify troubleshooting config"
+    ],
+    "tags": [
+      "troubleshooting",
+      "fortinet",
+      "management"
+    ],
+    "difficulty": "Advanced",
+    "estimated_time": "30 minutes"
+  }
+]

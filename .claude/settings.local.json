@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(source:*)",
+      "Bash(pip install:*)",
+      "Bash(streamlit run:*)",
+      "Bash(python:*)",
+      "Bash(pkill:*)",
+      "Bash(timeout:*)",
+      "Bash(grep:*)",
+      "Bash(sed:*)",
+      "WebFetch(domain:github.com)",
+      "Bash(ping:*)",
+      "Bash(nmap:*)",
+      "Bash(nc:*)",
+      "Bash(pip3 install:*)",
+      "Bash(ls:*)",
+      "Bash(./venv/bin/python:*)",
+      "Bash(./venv/bin/streamlit run working_ui.py --server.port 8508 --server.address 0.0.0.0)",
+      "Bash(rg:*)"
+    ],
+    "deny": []
+  }
+}
