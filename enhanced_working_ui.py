@@ -482,7 +482,35 @@ Please translate the above technical output into human-friendly language:"""
             device_description = device_config.get('description', 'Unknown Device')
             
             # Create vendor and device-specific prompt
-            prompt = f"""You are an expert {vendor.upper()} engineer. Convert this human instruction into EXACT {device_type} commands.
+            if device_type == 'paloalto_panos':
+                # MANDATORY TEMPLATE FOR PALO ALTO
+                prompt = f"""You are a Palo Alto PAN-OS expert. Generate commands using THIS EXACT TEMPLATE:
+
+MANDATORY TEMPLATE FOR FIREWALL RULES:
+configure
+set service tcp-PORT protocol tcp port PORT
+set rulebase security rules "allow_SOURCE_to_DEST_portPORT" from any to any source SOURCE_IP destination DEST_IP application any service tcp-PORT action allow
+set rulebase security rules "allow_SOURCE_to_DEST_portPORT" log-end yes
+commit
+exit
+
+REPLACEMENT RULES:
+- Replace PORT with port number (e.g., 445, 8443, 10443)
+- Replace SOURCE_IP with source IP (e.g., 20.10.10.10)
+- Replace DEST_IP with destination IP (e.g., 40.40.40.40)
+- Replace SOURCE with source IP using underscores (e.g., 20_10_10_10)
+- Replace DEST with destination IP using underscores (e.g., 40_40_40_40)
+- Service name format: tcp-PORT (e.g., tcp-445, tcp-8443)
+- Rule name format: allow_SOURCE_to_DEST_portPORT (NO SPACES!)
+- ALWAYS use "any" for zones (NEVER trust, untrust, dmz)
+- Service creation MUST be BEFORE rule
+- ALL rule parameters in ONE LINE
+
+USER REQUEST: {user_input}
+
+Generate commands following the EXACT template above."""
+            else:
+                prompt = f"""You are an expert {vendor.upper()} engineer. Convert this human instruction into EXACT {device_type} commands.
 
 HUMAN INSTRUCTION: {user_input}
 TARGET DEVICE: {device_name} ({device_description})
@@ -615,6 +643,9 @@ Convert this instruction: {user_input}"""
                     test_output = connection.send_command('whoami', delay_factor=1)
                 elif device_type.startswith('cisco'):
                     test_output = connection.send_command('show clock', delay_factor=1)
+                elif device_type == 'paloalto_panos':
+                    # Use send_command_timing for PAN-OS to avoid prompt pattern issues
+                    test_output = connection.send_command_timing('show system info | match hostname', delay_factor=2)
                 else:
                     test_output = connection.send_command('show clock', delay_factor=1)
                     
@@ -713,6 +744,32 @@ Convert this instruction: {user_input}"""
                             cmd_output = connection.send_command(cmd, delay_factor=2)
                             outputs.append(f"Command: {cmd}\n{cmd_output}\n" + "="*40)
                         output = "\n".join(outputs)
+                elif device_type == 'paloalto_panos':
+                    # Special handling for Palo Alto PAN-OS
+                    outputs = []
+                    for cmd in commands:
+                        try:
+                            # Skip comments and empty lines
+                            if cmd.strip().startswith('!') or not cmd.strip():
+                                continue
+
+                            # Use config mode for configure command
+                            if cmd.strip().lower() == 'configure':
+                                cmd_output = connection.send_command_timing(cmd, delay_factor=3)
+                            # Use commit with special handling
+                            elif cmd.strip().lower() == 'commit':
+                                cmd_output = connection.send_command(cmd, delay_factor=5, read_timeout=120, expect_string=r'[>#]')
+                            # Exit command
+                            elif cmd.strip().lower() == 'exit':
+                                cmd_output = connection.send_command_timing(cmd, delay_factor=2)
+                            # Regular commands
+                            else:
+                                cmd_output = connection.send_command_timing(cmd, delay_factor=3)
+
+                            outputs.append(f"Command: {cmd}\n{cmd_output}\n" + "="*40)
+                        except Exception as e:
+                            outputs.append(f"Command: {cmd}\nError: {str(e)}\n" + "="*40)
+                    output = "\n".join(outputs)
                 else:
                     outputs = []
                     for cmd in commands:

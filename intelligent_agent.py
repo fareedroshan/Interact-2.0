@@ -1784,11 +1784,48 @@ class IntelligentNetworkAgent:
         """Execute command with intelligent error handling, auto-fixing, and self-healing"""
         
         try:
-            # First attempt
-            result = self.execute_command_with_timeout(connection, command, device_type)
-            
-            if result['success']:
-                return result
+            # Use smart command executor for real-time error detection and correction
+            try:
+                from smart_command_executor import SmartCommandExecutor
+                smart_executor = SmartCommandExecutor()
+                
+                self.notify_operator(f"🔧 Using smart executor for: {command[:50]}...")
+                smart_result = smart_executor.execute_command_smart(connection, command, device_type, device_name)
+                
+                if smart_result.final_success:
+                    # Command succeeded with smart execution
+                    result = {
+                        'success': True,
+                        'output': smart_result.output,
+                        'command': command,
+                        'execution_time': smart_result.execution_time,
+                        'smart_execution': True,
+                        'auto_corrections': smart_result.auto_corrections,
+                        'retry_count': smart_result.retry_count
+                    }
+                    
+                    if smart_result.auto_corrections:
+                        self.notify_operator(f"✅ Auto-corrections applied: {len(smart_result.auto_corrections)}")
+                    
+                    return result
+                else:
+                    # Smart execution failed, fall back to traditional methods
+                    self.notify_operator("⚠️ Smart execution failed, falling back to traditional error handling")
+                    result = {
+                        'success': False,
+                        'output': smart_result.output,
+                        'error': smart_result.error,
+                        'command': command,
+                        'execution_time': smart_result.execution_time
+                    }
+                    
+            except ImportError:
+                # Smart executor not available, use traditional method
+                self.notify_operator("📝 Using traditional command execution")
+                result = self.execute_command_with_timeout(connection, command, device_type)
+                
+                if result['success']:
+                    return result
             
             # Command failed - use self-healing if available
             if self.healing_enabled and self.healing_system:

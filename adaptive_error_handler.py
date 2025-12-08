@@ -14,6 +14,9 @@ from enum import Enum
 
 class ErrorType(Enum):
     COMMAND_SYNTAX = "command_syntax"
+    CISCO_INVALID_INPUT = "cisco_invalid_input"
+    CISCO_MODE_ERROR = "cisco_mode_error"
+    CISCO_INCOMPLETE_COMMAND = "cisco_incomplete_command" 
     MULTILINE_COMMAND = "multiline_command"
     PERMISSION_DENIED = "permission_denied"
     DEPENDENCY_MISSING = "dependency_missing"
@@ -46,6 +49,24 @@ class AdaptiveErrorHandler:
     def _initialize_error_patterns(self) -> Dict[ErrorType, List[str]]:
         """Initialize error detection patterns"""
         return {
+            ErrorType.CISCO_INVALID_INPUT: [
+                r"% Invalid input detected at '\^' marker",
+                r"% Invalid input detected",
+                r"% Unrecognized command",
+                r"% Incomplete command",
+                r"% Ambiguous command"
+            ],
+            ErrorType.CISCO_MODE_ERROR: [
+                r"% Cannot configure in current mode",
+                r"% Configuration mode not enabled",
+                r"% Command not allowed in this mode",
+                r"% Not in config mode"
+            ],
+            ErrorType.CISCO_INCOMPLETE_COMMAND: [
+                r"% Incomplete command",
+                r"% Command incomplete", 
+                r"% Missing required parameters"
+            ],
             ErrorType.MULTILINE_COMMAND: [
                 "Pattern not detected.*in output",
                 "Couldn't connect to server",
@@ -96,7 +117,13 @@ class AdaptiveErrorHandler:
         error_type = self._detect_error_type(error_message)
         
         # Generate fix based on error type
-        if error_type == ErrorType.MULTILINE_COMMAND:
+        if error_type == ErrorType.CISCO_INVALID_INPUT:
+            return self._fix_cisco_invalid_input(command, error_message, device_type)
+        elif error_type == ErrorType.CISCO_MODE_ERROR:
+            return self._fix_cisco_mode_error(command, error_message, device_type)
+        elif error_type == ErrorType.CISCO_INCOMPLETE_COMMAND:
+            return self._fix_cisco_incomplete_command(command, error_message, device_type)
+        elif error_type == ErrorType.MULTILINE_COMMAND:
             return self._fix_multiline_command(command, error_message, device_type)
         elif error_type == ErrorType.PERMISSION_DENIED:
             return self._fix_permission_error(command, error_message, device_type)
@@ -116,12 +143,123 @@ class AdaptiveErrorHandler:
         
         error_lower = error_message.lower()
         
+        # Check for incomplete command first (more specific)
+        if "incomplete command" in error_lower:
+            return ErrorType.CISCO_INCOMPLETE_COMMAND
+        
+        # Then check other patterns
         for error_type, patterns in self.error_patterns.items():
+            if error_type == ErrorType.CISCO_INCOMPLETE_COMMAND:
+                continue  # Already checked above
             for pattern in patterns:
                 if re.search(pattern.lower(), error_lower):
                     return error_type
         
         return ErrorType.UNKNOWN_ERROR
+    
+    def _fix_cisco_invalid_input(self, command: str, error_message: str, device_type: str) -> ErrorAnalysis:
+        """Fix Cisco invalid input errors by adding proper mode transitions"""
+        
+        # Common fixes for invalid input errors
+        fixed_commands = []
+        
+        # If the command is a configuration command without config mode
+        config_commands = [
+            'router ospf', 'router bgp', 'interface', 'ip route', 'access-list',
+            'hostname', 'ip domain-name', 'banner', 'line vty', 'username'
+        ]
+        
+        is_config_command = any(config_cmd in command.lower() for config_cmd in config_commands)
+        
+        if is_config_command and 'configure terminal' not in command.lower():
+            # Need to enter config mode first
+            fixed_commands = [
+                'configure terminal',
+                command,
+                'exit'
+            ]
+            explanation = f"Added 'configure terminal' before configuration command: {command}"
+            confidence = 0.9
+        else:
+            # Try to fix syntax issues using AI
+            fixed_commands = [command]  # Fallback to original command
+            explanation = f"Command syntax issue detected: {command}"
+            confidence = 0.5
+        
+        return ErrorAnalysis(
+            error_type=ErrorType.CISCO_INVALID_INPUT,
+            original_command=command,
+            error_message=error_message,
+            suggested_fix=explanation,
+            fixed_commands=fixed_commands,
+            confidence=confidence,
+            requires_user_confirmation=confidence < 0.7,
+            estimated_fix_time=10
+        )
+    
+    def _fix_cisco_mode_error(self, command: str, error_message: str, device_type: str) -> ErrorAnalysis:
+        """Fix Cisco mode-related errors"""
+        
+        # Mode transition fixes
+        fixed_commands = []
+        
+        if 'configure terminal' in command.lower():
+            # Already trying to enter config mode, might need to exit first
+            fixed_commands = ['exit', command]
+            explanation = "Added 'exit' before entering configuration mode"
+        elif any(cmd in command.lower() for cmd in ['router ', 'interface ', 'line ']):
+            # These commands need global config mode
+            fixed_commands = ['configure terminal', command, 'exit']
+            explanation = f"Added proper mode transitions for: {command}"
+        else:
+            fixed_commands = [command]
+            explanation = f"Mode error for command: {command}"
+        
+        return ErrorAnalysis(
+            error_type=ErrorType.CISCO_MODE_ERROR,
+            original_command=command,
+            error_message=error_message,
+            suggested_fix=explanation,
+            fixed_commands=fixed_commands,
+            confidence=0.8,
+            requires_user_confirmation=False,
+            estimated_fix_time=5
+        )
+    
+    def _fix_cisco_incomplete_command(self, command: str, error_message: str, device_type: str) -> ErrorAnalysis:
+        """Fix Cisco incomplete command errors"""
+        
+        fixed_commands = []
+        
+        # Common incomplete command fixes
+        if command.strip().endswith('ospf'):
+            fixed_commands = [f"{command} 1"]  # Add default process ID
+            explanation = "Added default OSPF process ID (1)"
+            confidence = 0.8
+        elif command.strip().endswith('interface'):
+            fixed_commands = [f"{command} fastethernet0/0"]  # Add default interface
+            explanation = "Added default interface (fastethernet0/0)"
+            confidence = 0.6
+        elif command.strip().endswith('network'):
+            fixed_commands = [f"{command} 0.0.0.0 255.255.255.255 area 0"]  # Add default network
+            explanation = "Added default network parameters"
+            confidence = 0.7
+        else:
+            # Use AI to suggest completion
+            fixed_commands = [command]
+            explanation = f"Incomplete command detected: {command}"
+            confidence = 0.4
+        
+        return ErrorAnalysis(
+            error_type=ErrorType.CISCO_INCOMPLETE_COMMAND,
+            original_command=command,
+            error_message=error_message,
+            suggested_fix=explanation,
+            fixed_commands=fixed_commands,
+            confidence=confidence,
+            requires_user_confirmation=confidence < 0.7,
+            estimated_fix_time=8
+        )
     
     def _fix_multiline_command(self, command: str, error_message: str, device_type: str) -> ErrorAnalysis:
         """Fix multiline command issues"""

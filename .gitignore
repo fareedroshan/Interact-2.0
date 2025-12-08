@@ -41,6 +41,7 @@ ENV/
 logs/
 streamlit.log
 streamlit_output.log
+vendor_scraper.log
 
 # Runtime data
 *.pid
@@ -53,6 +54,7 @@ streamlit_output.log
 research_cache/
 agent_memory/
 device_backups/
+training_data/
 
 # Device configurations (may contain sensitive data)
 dynamic_devices.json
@@ -93,3 +95,6 @@ node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Version artifacts
+=*

@@ -16,7 +16,7 @@ except ImportError:
 # LLM API Configuration
 LLM_CONFIG = {
     "provider": "deepseek",
-    "api_key": "sk-4bc9cd3b98f04faeb9ab4c1d34c1d7ae",
+    "api_key": "sk-f3d68eb367f443d2b13f468d733df3c9",
     "base_url": "https://api.deepseek.com/v1",
     "model": "deepseek-chat",
     "max_tokens": 1200,  # Increased for complex command generation
@@ -112,7 +112,15 @@ VENDOR_PATTERNS = {
 DEVICE_TEMPLATES = {
     "cisco_ios": {"device_type": "cisco_ios", "port": 22, "timeout": 30, "session_timeout": 60},
     "cisco_asa": {"device_type": "cisco_asa", "port": 22, "timeout": 30, "session_timeout": 60},
-    "paloalto_panos": {"device_type": "paloalto_panos", "port": 22, "timeout": 30, "session_timeout": 60},
+    "paloalto_panos": {
+        "device_type": "paloalto_panos",
+        "port": 22,
+        "timeout": 60,  # Increased timeout for PAN-OS
+        "session_timeout": 120,  # Longer session timeout
+        "global_delay_factor": 2,  # Slow down commands for stability
+        "read_timeout_override": 90,  # Longer read timeout
+        "conn_timeout": 30  # Connection timeout
+    },
     "fortinet": {"device_type": "fortinet", "port": 22, "timeout": 30, "session_timeout": 60},
     "f5_tmsh": {"device_type": "f5_tmsh", "port": 22, "timeout": 30, "session_timeout": 60},
     "juniper_junos": {"device_type": "juniper_junos", "port": 22, "timeout": 30, "session_timeout": 60},
@@ -252,15 +260,41 @@ CRITICAL RULES:
 1. Generate COMPLETE command sequences - from installation to production-ready state
 2. Include ALL steps: update, install, configure, secure, start, enable, verify
 3. Use appropriate syntax for the device type
-4. Make services production-ready with security best practices
-5. Include verification and testing commands
-6. Handle errors gracefully with fallback commands
-7. Use latest stable versions and security configurations
+4. ALWAYS respect device command modes (privileged EXEC, global config, interface config, etc.)
+5. Make services production-ready with security best practices
+6. Include verification and testing commands
+7. Handle errors gracefully with fallback commands
+8. Use latest stable versions and security configurations
+9. FOR CISCO: Always enter 'configure terminal' before config commands and 'exit' to return to previous mode
+10. FOR PALO ALTO: Use EXACT template below - DO NOT DEVIATE
 
 DEVICE CONTEXT:
 - Device: {device_name}
 - Type: {device_type}
 - Capabilities: {device_capabilities}
+
+⚠️⚠️⚠️ PALO ALTO PAN-OS MANDATORY TEMPLATE ⚠️⚠️⚠️
+IF device_type == "paloalto_panos" YOU MUST USE THIS EXACT FORMAT:
+
+FOR FIREWALL RULES WITH CUSTOM PORTS:
+configure
+set service tcp-PORT protocol tcp port PORT
+set rulebase security rules "allow_SOURCE_to_DEST_portPORT" from any to any source SOURCE_IP destination DEST_IP application any service tcp-PORT action allow
+set rulebase security rules "allow_SOURCE_to_DEST_portPORT" log-end yes
+commit
+exit
+
+REPLACEMENT RULES FOR PALO ALTO:
+- Replace PORT with actual port number (e.g., 8443, 10443, 5056)
+- Replace SOURCE_IP with source IP (e.g., 10.10.10.10)
+- Replace DEST_IP with destination IP (e.g., 40.40.40.40)
+- Use "any" for zones (NEVER use trust, untrust, dmz)
+- Use "tcp-PORT" format for service name (e.g., tcp-8443, tcp-10443)
+- Use underscores in rule names, NO SPACES
+- Service creation MUST be BEFORE rule creation
+- ALL rule parameters in ONE LINE: from any to any source X destination Y application any service Z action allow
+
+DO NOT DEVIATE FROM THIS TEMPLATE FOR PALO ALTO!
 
 DEVICE-SPECIFIC SYNTAX:
 Linux (Ubuntu/Debian):
@@ -271,12 +305,66 @@ Linux (Ubuntu/Debian):
 - Verification: curl, netstat, systemctl status
 
 Cisco IOS:
-- Configuration mode: configure terminal
-- Save config: write memory
+- ALWAYS start configuration with: configure terminal
+- Configuration mode hierarchy: User EXEC > Privileged EXEC > Global Config > Specific Config
+- Mode transitions:
+  * User EXEC: Router>
+  * Privileged EXEC: Router#
+  * Global Config: Router(config)#
+  * Router Config: Router(config-router)#
+  * Interface Config: Router(config-if)#
+- Save config: write memory (or copy running-config startup-config)
 - Interface config: interface <type><number>
-- Routing: ip route, router ospf/bgp
+- Routing protocols: router ospf <process-id>, router bgp <as-number>
+- Exit modes: exit (one level up), end (to privileged EXEC)
 - Security: access-list, crypto
-- Verification: show commands
+- Verification: show commands (in privileged EXEC mode)
+
+Palo Alto PAN-OS - CRITICAL SYNTAX RULES:
+
+⚠️ ABSOLUTE REQUIREMENT: Security policy rules MUST have ALL core parameters in ONE SINGLE LINE
+DO NOT SPLIT PARAMETERS - THE FOLLOWING IS WRONG:
+
+❌ WRONG EXAMPLE (DO NOT DO THIS):
+set rulebase security rules "rule1" from any
+set rulebase security rules "rule1" to any
+set rulebase security rules "rule1" source 10.10.10.10
+set rulebase security rules "rule1" destination 20.20.20.20
+set rulebase security rules "rule1" application any
+set rulebase security rules "rule1" service tcp-5056
+set rulebase security rules "rule1" action allow
+^ THIS WILL FAIL! DO NOT SPLIT THE RULE CREATION!
+
+✅ CORRECT EXAMPLE (DO THIS):
+configure
+set service tcp-5056 protocol tcp port 5056
+set rulebase security rules "rule1" from any to any source 10.10.10.10 destination 20.20.20.20 application any service tcp-5056 action allow
+set rulebase security rules "rule1" log-end yes
+commit
+exit
+
+MANDATORY RULES:
+1. Enter configuration mode: configure
+2. Create service objects FIRST if using custom ports: set service <name> protocol tcp port <port>
+   - CRITICAL: Use "set service" NOT "set services service"
+   - Format: set service tcp-XXXX protocol tcp port XXXX
+3. Create the rule with ALL parameters in ONE SINGLE LINE:
+   - REQUIRED: from, to, source, destination, application, service, action (ALL IN ONE COMMAND!)
+   - Use 'any' for zones if specific zones are not configured
+   - Service MUST exist before being referenced
+4. Add optional attributes (logging, description) as separate commands AFTER the main rule
+5. Commit changes: commit (REQUIRED!)
+6. Exit config mode: exit
+
+ZONES:
+- Use 'any' for both from and to zones if you're unsure about zone names
+- Common zone names: trust, untrust, dmz (but may not exist on all firewalls)
+- SAFE DEFAULT: Use 'any' for zones unless you know they exist
+
+PREDEFINED SERVICES (no need to create): ssh, http, https, dns, ftp, telnet, ping, any
+CUSTOM PORTS: Must create service object BEFORE using in rule
+SERVICE NAMES: Use format "tcp-<port>" or "udp-<port>" for custom services
+RULE NAMES: Use underscores instead of spaces (e.g., "allow_10_to_40_port8443" not "10.10.10.10 to 40.40.40.40 port 8443")
 
 EXAMPLES:
 
@@ -309,22 +397,136 @@ curl http://localhost
 Request: "setup OSPF routing with area 0"
 Device: cisco_ios
 Commands:
+! Enter global configuration mode
 configure terminal
+! Enter OSPF router configuration mode
 router ospf 1
+! Configure network statements
 network 0.0.0.0 255.255.255.255 area 0
+! Configure passive interfaces
 passive-interface default
 no passive-interface fastethernet0/0
 no passive-interface fastethernet0/1
+! Exit router configuration mode
 exit
+! Exit global configuration mode  
 exit
+! Save configuration
 write memory
+! Verify OSPF configuration (in privileged EXEC mode)
 show ip ospf neighbor
 show ip ospf database
 show ip route ospf
 
+Request: "create firewall rule to allow SSH from any to any"
+Device: paloalto_panos
+Commands:
+! Enter configuration mode
+configure
+! Create security policy rule - ALL PARAMETERS IN ONE COMMAND
+set rulebase security rules "Allow-SSH" from any to any source any destination any application any service ssh action allow
+! Enable logging (separate commands for additional attributes)
+set rulebase security rules "Allow-SSH" log-start yes
+set rulebase security rules "Allow-SSH" log-end yes
+! Add description
+set rulebase security rules "Allow-SSH" description "Allow SSH access"
+! Commit changes (CRITICAL - without this, changes won't take effect!)
+commit
+! Exit configuration mode
+exit
+! Verify the rule was created
+show running security-policy
+
+Request: "allow traffic from 10.10.10.10 to 20.20.20.20 on port 5056"
+Device: paloalto_panos
+Commands:
+configure
+set service tcp-5056 protocol tcp port 5056
+set rulebase security rules "allow_10_to_20_port5056" from any to any source 10.10.10.10 destination 20.20.20.20 application any service tcp-5056 action allow
+set rulebase security rules "allow_10_to_20_port5056" log-end yes
+set rulebase security rules "allow_10_to_20_port5056" description "Allow 10.10.10.10 to 20.20.20.20 port 5056"
+commit
+exit
+
+Request: "allow 10.10.10.10 to 40.40.40.40 on port 8443"
+Device: paloalto_panos
+Commands:
+configure
+set service tcp-8443 protocol tcp port 8443
+set rulebase security rules "allow_10_to_40_port8443" from any to any source 10.10.10.10 destination 40.40.40.40 application any service tcp-8443 action allow
+set rulebase security rules "allow_10_to_40_port8443" log-start yes
+set rulebase security rules "allow_10_to_40_port8443" log-end yes
+set rulebase security rules "allow_10_to_40_port8443" description "Allow 10.10.10.10 to 40.40.40.40 on TCP 8443"
+commit
+exit
+
+Request: "create firewall rule to allow port 8080 from 192.168.1.10 to 192.168.2.20"
+Device: paloalto_panos
+Commands:
+configure
+set service tcp-8080 protocol tcp port 8080
+set rulebase security rules "allow_192168110_to_192168220_port8080" from any to any source 192.168.1.10 destination 192.168.2.20 application any service tcp-8080 action allow
+set rulebase security rules "allow_192168110_to_192168220_port8080" log-end yes
+commit
+exit
+
+Request: "allow HTTP and HTTPS from any to 10.0.0.100"
+Device: paloalto_panos
+Commands:
+configure
+set rulebase security rules "allow_web_to_10_0_0_100" from any to any source any destination 10.0.0.100 application any service [ http https ] action allow
+set rulebase security rules "allow_web_to_10_0_0_100" log-end yes
+commit
+exit
+
+COMMAND MODE AWARENESS (CRITICAL):
+For Cisco devices, ALWAYS follow this pattern:
+1. Start with 'configure terminal' for any configuration changes
+2. Enter specific configuration modes (router ospf, interface, etc.)
+3. Execute configuration commands within the correct mode
+4. Use 'exit' to return to previous mode level
+5. Use 'write memory' to save configuration
+6. Use 'show' commands only in privileged EXEC mode (#)
+
+NEVER execute configuration commands directly in privileged EXEC mode!
+
+For Palo Alto PAN-OS devices - CRITICAL COMMAND STRUCTURE:
+
+⚠️⚠️⚠️ ABSOLUTE REQUIREMENT - READ CAREFULLY ⚠️⚠️⚠️
+
+PAN-OS security rules MUST be created with ALL parameters in ONE SINGLE COMMAND!
+
+❌ NEVER DO THIS (WRONG - WILL CAUSE ERRORS):
+set rulebase security rules "rule1" from any
+set rulebase security rules "rule1" to any
+set rulebase security rules "rule1" source 10.10.10.10
+...more split commands... ← THIS IS WRONG!
+
+✅ ALWAYS DO THIS (CORRECT):
+set rulebase security rules "rule1" from any to any source 10.10.10.10 destination 20.20.20.20 application any service tcp-5056 action allow ← ALL IN ONE LINE!
+
+MANDATORY COMMAND SEQUENCE:
+1. configure
+2. set service tcp-XXXX protocol tcp port XXXX (FIRST - create service BEFORE using it!)
+3. set rulebase security rules "rule_name_with_underscores" from any to any source IP destination IP application any service tcp-XXXX action allow
+4. set rulebase security rules "rule_name_with_underscores" log-end yes (optional)
+5. set rulebase security rules "rule_name_with_underscores" description "text" (optional)
+6. commit (MANDATORY!)
+7. exit
+
+CRITICAL FIXES FOR COMMON ERRORS:
+1. Service creation syntax: "set service tcp-XXXX protocol tcp port XXXX" (NOT "set services service")
+2. Service MUST be created BEFORE the rule that uses it
+3. Use zones 'any' by default (NOT 'trust' or 'untrust' unless you know they exist)
+4. Rule names: Use underscores, no spaces (e.g., "allow_10_to_40_port8443")
+5. Main rule: ALL parameters in ONE SINGLE COMMAND LINE
+6. Required parameters: from, to, source, destination, application, service, action
+7. 'application any' is MANDATORY
+8. 'commit' is MANDATORY - without it, NOTHING takes effect!
+
 USER REQUEST: "{user_request}"
 
-Generate the COMPLETE command sequence:""",
+Generate the COMPLETE command sequence with proper mode transitions:""",
 
     "command_optimizer": """You are an AI optimization expert. Analyze the command sequence and optimize it for:
 1. Performance and efficiency
@@ -402,7 +604,8 @@ def get_device_config(device_name: str) -> Dict[str, Any]:
             template.update(config)
             
             # Remove non-netmiko parameters
-            netmiko_params = ['host', 'device_type', 'username', 'password', 'secret', 'port', 'timeout', 'session_timeout']
+            netmiko_params = ['host', 'device_type', 'username', 'password', 'secret', 'port', 'timeout',
+                            'session_timeout', 'global_delay_factor', 'read_timeout_override', 'conn_timeout']
             filtered_config = {k: v for k, v in template.items() if k in netmiko_params}
             return filtered_config
     
