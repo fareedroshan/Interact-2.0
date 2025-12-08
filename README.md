@@ -1,6 +1,6 @@
-# 🤖 AI Network Agent - Master Edition
+# 🤖 Working AI Network Agent - December 2025
 
-> **Advanced AI-Powered Network Infrastructure Management with Comprehensive Vendor Support**
+> **Advanced AI-Powered Network Infrastructure Management - Production Ready**
 
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://python.org)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.28+-red.svg)](https://streamlit.io)
@@ -50,8 +50,8 @@ git --version
 ### **Quick Setup**
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-username/ai-network-agent.git
-cd ai-network-agent
+git clone https://github.com/fareedroshan/Working-Ai-Network-Agent-Dec-2025.git
+cd Working-Ai-Network-Agent-Dec-2025
 
 # 2. Create virtual environment
 python3 -m venv venv
@@ -348,8 +348,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## 🚀 **Get Started Now!**
 
 ```bash
-git clone https://github.com/your-username/ai-network-agent.git
-cd ai-network-agent
+git clone https://github.com/fareedroshan/Working-Ai-Network-Agent-Dec-2025.git
+cd Working-Ai-Network-Agent-Dec-2025
 pip install -r requirements.txt
 streamlit run enhanced_working_ui.py --server.port 5001
 ```
