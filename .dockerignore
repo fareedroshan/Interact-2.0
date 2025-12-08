@@ -1,0 +1,53 @@
+# Virtual environments
+venv/
+env/
+ENV/
+.venv
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Git
+.git/
+.gitignore
+
+# Logs
+*.log
+logs/*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+.tmp/
+temp/
+
+# Cache directories
+.cache/
+.pytest_cache/
+
+# Documentation (not needed in container)
+*.md
+!README.md
+
+# Docker files
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Scripts (not needed in container)
+fix_permissions.sh
+start_service.sh
+push_to_github.sh
+ai-network-agent.service

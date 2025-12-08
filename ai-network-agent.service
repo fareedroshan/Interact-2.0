@@ -1,0 +1,31 @@
+[Unit]
+Description=AI Network Agent - Production Service
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=fareed
+Group=fareed
+WorkingDirectory=/home/fareed/Desktop/ai-network-agent
+Environment="PATH=/home/fareed/Desktop/ai-network-agent/venv/bin"
+
+# Start command
+ExecStart=/home/fareed/Desktop/ai-network-agent/venv/bin/streamlit run enhanced_working_ui.py --server.port 5001 --server.address 0.0.0.0 --server.headless true
+
+# Restart policy
+Restart=always
+RestartSec=10
+StartLimitInterval=400
+StartLimitBurst=5
+
+# Resource limits (optional - adjust as needed)
+MemoryLimit=2G
+CPUQuota=200%
+
+# Logging
+StandardOutput=append:/home/fareed/Desktop/ai-network-agent/logs/service.log
+StandardError=append:/home/fareed/Desktop/ai-network-agent/logs/error.log
+
+[Install]
+WantedBy=multi-user.target
