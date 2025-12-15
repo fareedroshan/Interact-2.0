@@ -1,0 +1,52 @@
+========================================
+  INTERACT 1.0 - QUICK START GUIDE
+========================================
+
+WINDOWS INSTALLATION:
+=====================
+
+1. INSTALL (First Time Only):
+   - Double-click: install.bat
+   - Wait for installation to complete
+
+2. CONFIGURE:
+   - Edit config.py in Notepad
+   - Update your device IP addresses and credentials
+   - Save the file
+
+3. RUN:
+   - Double-click: run.bat
+   - Browser will open automatically to http://localhost:8501
+
+4. ACCESS FROM OTHER COMPUTERS:
+   - Find your server IP: Run "ipconfig" in Command Prompt
+   - On other computers, go to: http://YOUR_SERVER_IP:8501
+
+
+LINUX INSTALLATION:
+===================
+
+1. Install dependencies:
+   python3 -m pip install -r requirements.txt
+
+2. Run the application:
+   streamlit run enhanced_working_ui.py
+
+
+REQUIREMENTS:
+=============
+- Python 3.8 or higher
+- Internet connection (for initial installation)
+- Network access to your devices
+
+
+NEED HELP?
+==========
+- See README_WINDOWS.md for detailed Windows instructions
+- See README.md for general documentation
+- GitHub: https://github.com/fareedroshan/Working-Ai-Network-Agent-Dec-2025
+
+
+========================================
+Ready to start? Double-click install.bat!
+========================================
