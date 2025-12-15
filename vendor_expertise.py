@@ -211,7 +211,96 @@ class VendorExpertiseEngine:
                 'Conservative with infrastructure changes'
             ]
         )
-        
+
+        # Palo Alto SME - 25 years experience
+        experts['paloalto'] = VendorExpertise(
+            vendor='Palo Alto Networks',
+            device_types=['paloalto_panos', 'palo_alto', 'panorama'],
+            experience_level='Senior Security Architect (25+ years)',
+            specializations=[
+                'Next-Generation Firewalls', 'Threat Prevention', 'Application Control',
+                'User-ID', 'GlobalProtect VPN', 'Panorama Management',
+                'Security Policy Design', 'SSL Decryption', 'Wildfire Analysis'
+            ],
+            common_commands={
+                'system_info': [
+                    'show system info',
+                    'show system resources',
+                    'show system disk-space',
+                    'show system environmentals',
+                    'show chassis status'
+                ],
+                'network': [
+                    'show interface all',
+                    'show interface management',
+                    'show routing route',
+                    'show routing protocol bgp summary',
+                    'show arp all'
+                ],
+                'security': [
+                    'show session all',
+                    'show security-policy-match',
+                    'show threat id {threat-id}',
+                    'show user ip-user-mapping all',
+                    'show vpn flow'
+                ],
+                'policy': [
+                    'show running security-policy',
+                    'show running nat-policy',
+                    'show running pbf-policy',
+                    'show running qos-policy'
+                ],
+                'monitoring': [
+                    'show counter global filter delta yes',
+                    'show counter interface all',
+                    'show log traffic',
+                    'show log threat',
+                    'show high-availability all'
+                ],
+                'licensing': [
+                    'request license info',
+                    'show system license',
+                    'request license fetch'
+                ]
+            },
+            troubleshooting_approach=[
+                'Check system status with "show system info" and "show system resources"',
+                'Verify interface status with "show interface all"',
+                'Review active sessions with "show session all"',
+                'Analyze traffic logs with "show log traffic"',
+                'Check threat logs with "show log threat"',
+                'Verify security policies with "show security-policy-match"',
+                'Monitor HA status with "show high-availability all"',
+                'Review system logs with "show log system"',
+                'Use packet captures for deep analysis',
+                'Check routing table with "show routing route"'
+            ],
+            best_practices=[
+                'Implement security zones and zone-based policies',
+                'Use application-based policies instead of port-based',
+                'Enable threat prevention profiles on all security rules',
+                'Implement User-ID for granular policy control',
+                'Regular commits with descriptive comments',
+                'Use security policy best practice assessment',
+                'Enable SSL decryption for encrypted traffic inspection',
+                'Implement log forwarding to external SIEM',
+                'Regular software and content updates',
+                'Use Panorama for centralized management',
+                'Document all policy changes and justifications',
+                'Test policies in staging before production'
+            ],
+            personality_traits=[
+                'Security-first mindset',
+                'Application-aware approach',
+                'Emphasizes visibility and control',
+                'Proactive threat prevention focus',
+                'Uses PA-specific terminology (zones, policies, profiles)',
+                'Strong emphasis on best practice configurations',
+                'Conservative with policy changes',
+                'Values comprehensive logging and monitoring'
+            ]
+        )
+
         # Add more vendors as needed...
         
         return experts
@@ -335,10 +424,25 @@ class VendorExpertiseEngine:
         elif vendor == 'cisco':
             if 'interface' in command:
                 expert_notes.append("💡 Best practice: Add description to interface configuration")
-            
+
             if 'router' in command:
                 expert_notes.append("⚠️  Remember to save configuration: copy running-config startup-config")
-        
+
+        elif vendor == 'paloalto':
+            if 'configure' in command or 'set' in command:
+                expert_notes.append("⚠️  Remember to commit changes: commit")
+                expert_notes.append("💡 Add commit description: commit description 'your description'")
+
+            if 'security policy' in command.lower() or 'security-policy' in command:
+                expert_notes.append("💡 Best practice: Enable security profiles on all security rules")
+                expert_notes.append("💡 Use application-based policies instead of port-based")
+
+            if 'show session' in command:
+                expert_notes.append("💡 Tip: Use filters to narrow results: show session all filter...")
+
+            if 'debug' in command:
+                expert_notes.append("⚠️  Caution: Debug commands can impact performance on production firewalls")
+
         return {
             'enhanced_command': enhanced_command,
             'expert_notes': expert_notes,

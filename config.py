@@ -28,6 +28,7 @@ DEVICE_INVENTORY = {
     "R1": {
         "host": "192.168.178.201",
         "device_type": "cisco_ios",
+        "vendor": "cisco",
         "username": "cisco",
         "password": "cisco",
         "secret": "cisco",
@@ -37,6 +38,7 @@ DEVICE_INVENTORY = {
     "R2": {
         "host": "192.168.178.202",
         "device_type": "cisco_ios",
+        "vendor": "cisco",
         "username": "cisco",
         "password": "cisco",
         "secret": "cisco",
@@ -44,12 +46,24 @@ DEVICE_INVENTORY = {
         "capabilities": ["routing", "switching", "security", "qos", "vpn"]
     },
     "linux-server": {
-        "host": "192.168.178.153",
+        "host": "192.168.178.110",  # This machine (localhost)
         "device_type": "linux",
+        "vendor": "linux",
         "username": os.getenv("LINUX_USERNAME", "fareed"),
         "password": os.getenv("LINUX_PASSWORD", "123123"),
+        "secret": os.getenv("LINUX_SUDO_PASSWORD", "123123"),  # For sudo commands
         "description": "Linux Management Server",
         "capabilities": ["web_servers", "databases", "monitoring", "containers", "security", "networking"]
+    },
+    "vCenter": {
+        "host": "vcenter.ms.com",  # 192.168.178.179
+        "device_type": "vcenter",
+        "vendor": "vmware",
+        "username": "administrator@ms.com",
+        "password": "P@$$worD12#",
+        "port": 443,
+        "description": "VMware vCenter Server",
+        "capabilities": ["virtualization", "vm_management", "host_management", "storage"]
     }
 }
 

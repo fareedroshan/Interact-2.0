@@ -1,6 +1,6 @@
 """
-Enhanced Working Network Agent UI with Comprehensive Device Management
-Single section, guaranteed to work with full vendor selection
+Interact 1.0 - AI-Powered Network Management Interface
+Comprehensive device management with intelligent command translation
 """
 
 import streamlit as st
@@ -823,20 +823,30 @@ Convert this instruction: {user_input}"""
     
     def _execute_vmware_command(self, connection: VMwareConnection, command: str):
         """Execute VMware-specific commands"""
-        command = command.strip().lower()
-        
+        command_lower = command.strip().lower()
+
+        # Translate PowerCLI commands to natural language
+        if 'get-vm' in command_lower:
+            command_lower = 'list vms'
+        elif 'get-vmhost' in command_lower:
+            command_lower = 'list hosts'
+        elif 'get-cluster' in command_lower:
+            command_lower = 'list clusters'
+        elif 'get-datastore' in command_lower:
+            command_lower = 'list datastores'
+
         # Map common requests to VMware API calls
-        if "list vms" in command or "show vms" in command or "get vms" in command:
+        if "vm" in command_lower and ("list" in command_lower or "show" in command_lower or "get" in command_lower):
             return connection.execute_command("get_vms")
-        elif "list hosts" in command or "show hosts" in command or "get hosts" in command:
+        elif "host" in command_lower and ("list" in command_lower or "show" in command_lower or "get" in command_lower):
             return connection.execute_command("get_hosts")
-        elif "list clusters" in command or "show clusters" in command or "get clusters" in command:
+        elif "cluster" in command_lower and ("list" in command_lower or "show" in command_lower or "get" in command_lower):
             return connection.execute_command("get_clusters")
-        elif "list datastores" in command or "show datastores" in command or "get datastores" in command:
+        elif "datastore" in command_lower and ("list" in command_lower or "show" in command_lower or "get" in command_lower):
             return connection.execute_command("get_datastores")
-        elif "version" in command or "show version" in command:
+        elif "version" in command_lower:
             return connection.execute_command("get_version")
-        elif "status" in command or "health" in command:
+        elif "status" in command_lower or "health" in command_lower:
             # Get overall status
             vms = connection.execute_command("get_vms")
             hosts = connection.execute_command("get_hosts")
@@ -844,14 +854,14 @@ Convert this instruction: {user_input}"""
         else:
             # For unknown commands, provide help
             return """Available VMware commands:
-            - list vms / show vms / get vms
-            - list hosts / show hosts / get hosts  
-            - list clusters / show clusters / get clusters
-            - list datastores / show datastores / get datastores
+            - list vms / show vms / get vms / Get-VM
+            - list hosts / show hosts / get hosts / Get-VMHost
+            - list clusters / show clusters / get clusters / Get-Cluster
+            - list datastores / show datastores / get datastores / Get-Datastore
             - version / show version
             - status / health
-            
-            Example: 'list vms' or 'show version'"""
+
+            Example: 'list vms' or 'Get-VM' or 'show version'"""
 
 # Initialize session state
 if 'device_manager' not in st.session_state:
@@ -859,14 +869,14 @@ if 'device_manager' not in st.session_state:
 
 # Page config
 st.set_page_config(
-    page_title="Enhanced Working Network Agent",
+    page_title="Interact 1.0",
     page_icon="⚡",
     layout="wide"
 )
 
 # Header
-st.title("⚡ Enhanced Working Network Agent")
-st.markdown("*Simple interface with comprehensive device management*")
+st.title("⚡ Interact 1.0")
+st.markdown("*AI-Powered Network Management Interface*")
 
 # Create tabs
 tab1, tab2, tab3 = st.tabs(["💻 Command Interface", "🔧 Device Management", "📜 History"])
@@ -877,36 +887,46 @@ with tab1:
 
     with col1:
         st.subheader("📱 Device")
-        
+
         # Device selection
         device_names = list(DEVICE_INVENTORY.keys())
         selected_device = st.selectbox("Select device:", device_names, key="device_select")
-        
+
         if selected_device:
             device_info = DEVICE_INVENTORY[selected_device]
             vendor = device_info.get('vendor', 'unknown')
             device_type = device_info.get('device_type', 'unknown')
-            
+
             # Show vendor info with icon
             vendor_info = COMPREHENSIVE_VENDORS.get(vendor, {'name': vendor.title(), 'description': 'Unknown'})
             st.info(f"**{vendor_info['name']}**")
             st.info(f"**{device_type}**")
             st.info(f"**{device_info.get('host', 'unknown')}**")
-            
-            # Connection status
+
+            # Connection status - Auto-connect if not connected
             is_connected = selected_device in st.session_state.device_manager.connections
+
+            # Initialize connection tracking in session state
+            if 'connection_attempts' not in st.session_state:
+                st.session_state.connection_attempts = {}
+
             if is_connected:
                 st.success("🟢 Connected")
             else:
-                st.error("🔴 Disconnected")
-                if st.button("🔌 Connect", key="connect_btn"):
-                    with st.spinner("Connecting..."):
+                # Auto-connect on device selection
+                if selected_device not in st.session_state.connection_attempts:
+                    st.session_state.connection_attempts[selected_device] = True
+                    with st.spinner(f"🔌 Connecting to {selected_device}..."):
                         success, message = st.session_state.device_manager.connect_device(selected_device)
                         if success:
                             st.success(message)
                             st.rerun()
                         else:
-                            st.error(message)
+                            st.error(f"🔴 Connection failed: {message}")
+                            # Allow retry by removing from attempts
+                            del st.session_state.connection_attempts[selected_device]
+                else:
+                    st.error("🔴 Disconnected")
 
     with col2:
         st.subheader("💻 Command Interface")
@@ -1237,89 +1257,4 @@ with tab3:
     else:
         st.info("No command history yet. Execute some commands to see history here.")
 
-# Sidebar for quick actions and multi-device operations
-with st.sidebar:
-    st.title("⚡ Quick Actions")
-    
-    if st.button("📊 Show Version"):
-        st.session_state.quick_command = "show version"
-        st.rerun()
 
-    if st.button("🌐 Show Interfaces"):
-        st.session_state.quick_command = "show ip interface brief"
-        st.rerun()
-
-    if st.button("🔄 Show Routes"):
-        st.session_state.quick_command = "show ip route"
-        st.rerun()
-
-    if st.button("⚙️ Show Config"):
-        st.session_state.quick_command = "show running-config"
-        st.rerun()
-    
-    # Multi-Device Operations
-    st.title("🌐 Multi-Device")
-    
-    st.write("**Execute on Multiple Devices**")
-    
-    # Device selection for multi-device
-    available_devices = list(DEVICE_INVENTORY.keys())
-    selected_devices = st.multiselect(
-        "Select devices:",
-        available_devices,
-        default=[]
-    )
-    
-    multi_command = st.text_input("Command for all:", placeholder="show version")
-    
-    if st.button("🚀 Execute on All Selected"):
-        if selected_devices and multi_command:
-            with st.spinner(f"Executing on {len(selected_devices)} devices..."):
-                results = st.session_state.device_manager.execute_on_multiple_devices(
-                    selected_devices, multi_command
-                )
-            
-            st.write("**📊 Multi-Device Results:**")
-            for device_name, result in results.items():
-                if result['success']:
-                    st.success(f"✅ {device_name}: Success")
-                else:
-                    st.error(f"❌ {device_name}: {result['error']}")
-
-# Handle quick commands
-if hasattr(st.session_state, 'quick_command'):
-    # Switch to command interface tab and set command
-    st.switch_page("tab1")  # This won't work, so we'll use a different approach
-    del st.session_state.quick_command
-
-# Footer
-st.markdown("---")
-st.markdown("### 💡 Enhanced Features:")
-st.markdown("""
-**🔧 Comprehensive Device Management:**
-- **18+ Vendor Support**: Cisco, Linux, VMware, Palo Alto, Fortinet, Juniper, Arista, Check Point, F5, NetApp, Dell, HPE, Microsoft, Extreme, Brocade, Huawei, MikroTik, Generic
-- **Automatic Vendor Detection**: Smart recognition based on device type
-- **Device Type Filtering**: Relevant options based on selected vendor
-- **Configuration Export/Import**: Backup and restore device inventories
-
-**🗣️ Natural Language Processing:**
-- **AI Translation**: Converts natural language to proper device commands
-- **Human Explanation**: Translates technical output to plain English
-- **Vendor-Specific Commands**: Generates appropriate commands for each vendor
-
-**💻 Advanced Command Interface:**
-- **Multi-Device Operations**: Execute commands on multiple devices simultaneously
-- **Command History**: Track all executed commands with results
-- **Quick Actions**: Pre-defined commands for common operations
-- **Auto-Connect**: Automatic device connection when needed
-
-**🎯 Supported Vendors:**
-- 🔵 **Cisco**: IOS, XE, NX-OS, ASA, WLC
-- 🐧 **Linux**: Ubuntu, CentOS, RedHat, Debian, Alpine
-- ☁️ **VMware**: vSphere, ESXi, vCenter, NSX
-- 🛡️ **Palo Alto**: PAN-OS, Panorama
-- 🔒 **Fortinet**: FortiGate, FortiManager, FortiAnalyzer
-- 🌐 **Juniper**: Junos, SRX, EX, MX
-- ⚡ **Arista**: EOS
-- And many more...
-""")
