@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-network-agent-external
+  labels:
+    app: ai-network-agent
+spec:
+  type: ClusterIP
+  externalIPs:
+  - 192.168.178.100  # External IP from your 192.168.178.0/24 subnet
+  selector:
+    app: ai-network-agent
+  ports:
+  - port: 5001
+    targetPort: 5001
+    protocol: TCP
+    name: streamlit
+  - port: 80
+    targetPort: 5001
+    protocol: TCP
+    name: http

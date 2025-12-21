@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-network-agent
+  labels:
+    app: ai-network-agent
+    version: v1.0
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai-network-agent
+  template:
+    metadata:
+      labels:
+        app: ai-network-agent
+        version: v1.0
+    spec:
+      containers:
+      - name: ai-network-agent
+        image: ai-network-agent:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5001
+          name: streamlit
+          protocol: TCP
+        env:
+        - name: PYTHONUNBUFFERED
+          value: "1"
+        # Add any environment variables from ConfigMap if needed
+        envFrom:
+        - configMapRef:
+            name: ai-network-agent-config
+            optional: true
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        volumeMounts:
+        - name: agent-memory
+          mountPath: /app/agent_memory
+        - name: research-cache
+          mountPath: /app/research_cache
+        - name: knowledge-base
+          mountPath: /app/knowledge_base
+        livenessProbe:
+          httpGet:
+            path: /_stcore/health
+            port: 5001
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /_stcore/health
+            port: 5001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+      volumes:
+      - name: agent-memory
+        persistentVolumeClaim:
+          claimName: ai-network-agent-memory-pvc
+      - name: research-cache
+        persistentVolumeClaim:
+          claimName: ai-network-agent-cache-pvc
+      - name: knowledge-base
+        configMap:
+          name: ai-network-agent-knowledge
+          optional: true
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ai-network-agent-memory-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: standard
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ai-network-agent-cache-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: standard
