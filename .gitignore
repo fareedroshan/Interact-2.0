@@ -56,6 +56,12 @@ agent_memory/
 device_backups/
 training_data/
 
+# RAG System (contains device configs and embeddings)
+chroma_db/
+models/
+*.chroma
+*.chromadb
+
 # Device configurations (may contain sensitive data)
 dynamic_devices.json
 custom_devices.json

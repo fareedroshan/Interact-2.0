@@ -16,11 +16,40 @@ except ImportError:
 # LLM API Configuration
 LLM_CONFIG = {
     "provider": "deepseek",
-    "api_key": "sk-f3d68eb367f443d2b13f468d733df3c9",
+    "api_key": "sk-271251060881451481d784900973fdd2",
     "base_url": "https://api.deepseek.com/v1",
     "model": "deepseek-chat",
     "max_tokens": 1200,  # Increased for complex command generation
-    "temperature": 0.1
+    "temperature": 0.1,
+    "timeout": 60  # Increased timeout to 60 seconds
+}
+
+# Claude Opus 4.5 Configuration for RAG System
+CLAUDE_CONFIG = {
+    "api_key": os.getenv("ANTHROPIC_API_KEY"),  # Set via .env file
+    "model": "claude-opus-4-5-20251101",
+    "max_tokens": 4096,
+    "temperature": 0.0  # Deterministic for factual queries
+}
+
+# RAG System Configuration
+RAG_CONFIG = {
+    "enabled": True,  # Toggle RAG feature on/off
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "chroma_persist_dir": "./chroma_db",
+    "models_cache_dir": "./models",
+    "top_k_results": 5,
+    "similarity_threshold": 0.4,  # Lower threshold for better recall
+    "use_deepseek": True,  # Use DeepSeek instead of Claude
+    "use_claude_for_queries": False,  # Disabled in favor of DeepSeek
+    "fallback_to_ollama": True,
+    "ollama_url": "http://192.168.178.154:11434",
+    "auto_index_on_connect": True,  # Automatically index devices on connection
+    "index_commands": [  # Commands to run for indexing
+        "show running-config",
+        "show config running",  # Palo Alto
+        "get system status",  # Fortinet
+    ]
 }
 
 # Device inventory

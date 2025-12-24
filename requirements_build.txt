@@ -1,0 +1,12 @@
+# Build Requirements for Portable Version
+# Install with: pip install -r requirements_build.txt
+
+# Include all application requirements
+-r requirements.txt
+
+# Build tools
+pyinstaller>=6.0.0
+pyinstaller-hooks-contrib>=2024.0
+
+# Optional: For reducing executable size
+upx-ucl>=4.0.0  # Compression tool (may need separate install)

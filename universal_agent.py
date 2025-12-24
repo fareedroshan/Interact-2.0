@@ -28,10 +28,18 @@ except ImportError:
 
 # Import configuration
 try:
-    from config import LLM_CONFIG, DEVICE_INVENTORY, AI_PROMPTS, get_device_config
+    from config import LLM_CONFIG, DEVICE_INVENTORY, AI_PROMPTS, get_device_config, RAG_CONFIG, CLAUDE_CONFIG
 except ImportError:
     st.error("config.py not found. Please ensure config.py exists with proper configuration.")
     st.stop()
+
+# Import RAG system (optional - gracefully handle if not installed)
+try:
+    from rag_system.rag_manager import get_rag_manager
+    RAG_AVAILABLE = True
+except ImportError:
+    RAG_AVAILABLE = False
+    print("RAG system not available. Install dependencies: pip install chromadb sentence-transformers torch")
 
 # Create directories for backups and analysis
 BACKUP_DIR = Path("device_backups")
@@ -173,6 +181,37 @@ class UniversalDeviceManager:
         self.command_history = []
         self.load_custom_devices()
         self.load_device_backups()
+
+        # Initialize RAG system if available and enabled
+        self.rag_manager = None
+        print(f"DEBUG: RAG_AVAILABLE = {RAG_AVAILABLE}")
+        print(f"DEBUG: RAG_CONFIG enabled = {RAG_CONFIG.get('enabled', False)}")
+
+        if RAG_AVAILABLE and RAG_CONFIG.get("enabled", False):
+            try:
+                print("DEBUG: Attempting to initialize RAG system...")
+                rag_config = {
+                    "embedding_model": RAG_CONFIG.get("embedding_model"),
+                    "chroma_persist_dir": RAG_CONFIG.get("chroma_persist_dir"),
+                    "models_cache_dir": RAG_CONFIG.get("models_cache_dir"),
+                    "top_k_results": RAG_CONFIG.get("top_k_results"),
+                    "similarity_threshold": RAG_CONFIG.get("similarity_threshold"),
+                    "use_claude_for_queries": RAG_CONFIG.get("use_claude_for_queries"),
+                    "fallback_to_ollama": RAG_CONFIG.get("fallback_to_ollama"),
+                    "ollama_url": RAG_CONFIG.get("ollama_url"),
+                    "claude_api_key": CLAUDE_CONFIG.get("api_key"),
+                    "claude_model": CLAUDE_CONFIG.get("model")
+                }
+                print(f"DEBUG: RAG config prepared: {list(rag_config.keys())}")
+                self.rag_manager = get_rag_manager(rag_config)
+                print("✓ RAG System initialized successfully")
+            except Exception as e:
+                import traceback
+                print(f"⚠ Failed to initialize RAG system: {e}")
+                traceback.print_exc()
+                self.rag_manager = None
+        else:
+            print(f"DEBUG: RAG not initialized. RAG_AVAILABLE={RAG_AVAILABLE}, enabled={RAG_CONFIG.get('enabled', False)}")
     
     def load_custom_devices(self):
         """Load custom devices from JSON file"""
@@ -349,10 +388,34 @@ class UniversalDeviceManager:
             if auto_backup:
                 try:
                     backup = self.create_device_backup(device_name, connection, device_type)
+
+                    # Index device in RAG system if enabled
+                    if self.rag_manager and RAG_CONFIG.get("auto_index_on_connect", True):
+                        try:
+                            vendor = config.get("vendor", "unknown")
+                            device_ip = config.get("host", "")
+
+                            index_result = self.rag_manager.index_device(
+                                device_name=device_name,
+                                device_type=device_type,
+                                vendor=vendor,
+                                device_output=backup.config_data,
+                                device_ip=device_ip
+                            )
+
+                            if index_result["success"]:
+                                return True, f"Connected to {device_name}, backup created (ID: {backup.backup_id[:8]}), and indexed {index_result['documents_added']} documents in RAG system"
+                            else:
+                                return True, f"Connected to {device_name} and backup created (ID: {backup.backup_id[:8]}) but RAG indexing failed"
+
+                        except Exception as rag_error:
+                            print(f"RAG indexing error: {rag_error}")
+                            return True, f"Connected to {device_name} and backup created (ID: {backup.backup_id[:8]}) but RAG indexing failed: {str(rag_error)}"
+
                     return True, f"Connected to {device_name} and backup created (ID: {backup.backup_id[:8]})"
                 except Exception as e:
                     return True, f"Connected to {device_name} but backup failed: {str(e)}"
-            
+
             return True, f"Successfully connected to {device_name}"
             
         except Exception as e:
@@ -536,7 +599,8 @@ class UniversalAIAgent:
                     "stream": False
                 }
                 
-                response = requests.post(url, json=payload, headers=headers, timeout=60)
+                timeout = LLM_CONFIG.get("timeout", 60)
+                response = requests.post(url, json=payload, headers=headers, timeout=timeout)
                 response.raise_for_status()
                 result = response.json()
                 return result.get("choices", [{}])[0].get("message", {}).get("content", "No response")
@@ -553,7 +617,8 @@ class UniversalAIAgent:
                     }
                 }
                 
-                response = requests.post(url, json=payload, timeout=60)
+                timeout = LLM_CONFIG.get("timeout", 60)
+                response = requests.post(url, json=payload, timeout=timeout)
                 response.raise_for_status()
                 result = response.json()
                 return result.get("response", "No response")

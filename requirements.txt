@@ -65,3 +65,10 @@ loguru>=0.7.0
 # System utilities
 python-dotenv>=1.0.0
 typing-extensions>=4.8.0
+
+# RAG System Dependencies (for persistent device memory and semantic search)
+chromadb>=0.4.22
+sentence-transformers>=2.3.1
+torch>=2.1.0
+transformers>=4.36.0
+hnswlib>=0.8.0

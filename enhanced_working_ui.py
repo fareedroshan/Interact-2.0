@@ -12,9 +12,10 @@ from typing import Dict, List, Optional
 
 # Import our working modules
 try:
-    from config import (DEVICE_INVENTORY, get_device_config, LLM_CONFIG, 
-                       DEVICE_CATEGORIES, VENDOR_PATTERNS, DEVICE_TEMPLATES, 
-                       detect_vendor_and_type, SHOW_COMMAND_MAPPINGS)
+    from config import (DEVICE_INVENTORY, get_device_config, LLM_CONFIG,
+                       DEVICE_CATEGORIES, VENDOR_PATTERNS, DEVICE_TEMPLATES,
+                       detect_vendor_and_type, SHOW_COMMAND_MAPPINGS,
+                       RAG_CONFIG, CLAUDE_CONFIG)
     from netmiko import ConnectHandler
     import requests
     
@@ -27,6 +28,13 @@ try:
     except ImportError:
         PYVMOMI_AVAILABLE = False
         st.warning("PyVmomi not installed. VMware vCenter connections will be limited. Install with: pip install pyvmomi")
+
+    # RAG System imports
+    try:
+        from rag_system.rag_manager import get_rag_manager
+        RAG_AVAILABLE = True
+    except ImportError:
+        RAG_AVAILABLE = False
 
 except ImportError as e:
     st.error(f"Import error: {e}")
@@ -281,7 +289,41 @@ class WorkingDeviceManager:
         self.connections = {}
         self.command_history = []
         self.device_inventory_file = './dynamic_devices.json'
+        self.device_backups = {}  # Store device backups for RAG indexing
         self.load_dynamic_devices()
+
+        # Initialize RAG system
+        self.rag_manager = None
+        print(f"DEBUG: RAG_AVAILABLE = {RAG_AVAILABLE}")
+        print(f"DEBUG: RAG_CONFIG enabled = {RAG_CONFIG.get('enabled', False)}")
+
+        if RAG_AVAILABLE and RAG_CONFIG.get("enabled", False):
+            try:
+                print("DEBUG: Attempting to initialize RAG system...")
+                rag_config = {
+                    "embedding_model": RAG_CONFIG.get("embedding_model", "sentence-transformers/all-MiniLM-L6-v2"),
+                    "chroma_persist_dir": RAG_CONFIG.get("chroma_persist_dir", "./chroma_db"),
+                    "models_cache_dir": RAG_CONFIG.get("models_cache_dir", "./models"),
+                    "top_k_results": RAG_CONFIG.get("top_k_results", 5),
+                    "similarity_threshold": RAG_CONFIG.get("similarity_threshold", 0.7),
+                    "use_deepseek": RAG_CONFIG.get("use_deepseek", False),
+                    "use_claude": RAG_CONFIG.get("use_claude_for_queries", False),
+                    "claude_api_key": CLAUDE_CONFIG.get("api_key"),
+                    "claude_model": CLAUDE_CONFIG.get("model", "claude-opus-4-5-20251101"),
+                    "deepseek_api_key": LLM_CONFIG.get("api_key"),
+                    "deepseek_base_url": LLM_CONFIG.get("base_url", "https://api.deepseek.com/v1"),
+                    "deepseek_model": LLM_CONFIG.get("model", "deepseek-chat"),
+                    "fallback_to_ollama": RAG_CONFIG.get("fallback_to_ollama", True),
+                    "ollama_url": RAG_CONFIG.get("ollama_url", "http://192.168.178.154:11434")
+                }
+                self.rag_manager = get_rag_manager(rag_config)
+                print("✓ RAG System initialized successfully")
+            except Exception as e:
+                import traceback
+                print(f"⚠ Failed to initialize RAG system: {e}")
+                traceback.print_exc()
+        else:
+            print(f"DEBUG: RAG not initialized. RAG_AVAILABLE={RAG_AVAILABLE}, enabled={RAG_CONFIG.get('enabled', False)}")
     
     def load_dynamic_devices(self):
         """Load dynamically added devices"""
@@ -629,8 +671,41 @@ Convert this instruction: {user_input}"""
                 
                 vmware_conn.connect()
                 test_output = vmware_conn.execute_command('get_version')
-                
+
                 self.connections[device_name] = vmware_conn
+
+                # Auto-index device in RAG system
+                if self.rag_manager and RAG_CONFIG.get("auto_index_on_connect", True):
+                    try:
+                        # Collect device configuration data
+                        device_output = {
+                            "version": test_output,
+                            "type": "vmware_info"
+                        }
+
+                        # Create backup entry
+                        from datetime import datetime
+                        backup_id = f"{device_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                        self.device_backups[device_name] = type('Backup', (), {
+                            'backup_id': backup_id,
+                            'config_data': device_output,
+                            'timestamp': datetime.now()
+                        })()
+
+                        # Index in RAG
+                        index_result = self.rag_manager.index_device(
+                            device_name=device_name,
+                            device_type=device_type,
+                            vendor=vendor,
+                            device_output=device_output,
+                            device_ip=config.get('host')
+                        )
+
+                        if index_result["success"]:
+                            return True, f"Connected to VMware {device_name}, indexed {index_result['documents_added']} documents in RAG\n{test_output}"
+                    except Exception as e:
+                        print(f"Warning: RAG indexing failed: {e}")
+
                 return True, f"Connected to VMware {device_name}\n{test_output}"
             
             # Handle regular netmiko devices
@@ -648,13 +723,306 @@ Convert this instruction: {user_input}"""
                     test_output = connection.send_command_timing('show system info | match hostname', delay_factor=2)
                 else:
                     test_output = connection.send_command('show clock', delay_factor=1)
-                    
+
                 self.connections[device_name] = connection
-                return True, f"Connected to {device_name}"
+
+                # Auto-index device in RAG system
+                if self.rag_manager and RAG_CONFIG.get("auto_index_on_connect", True):
+                    try:
+                        # Collect comprehensive device configuration data
+                        device_output = {}
+
+                        print(f"RAG: Collecting comprehensive data from {device_name} ({device_type})...")
+
+                        # Get comprehensive configuration based on device type
+                        if device_type == 'paloalto_panos':
+                            # Palo Alto comprehensive commands
+                            commands = {
+                                'show system info': 2,
+                                'show running security-policy': 3,
+                                'show config running': 4,
+                                'show interface all': 2,
+                                'show routing route': 2,
+                                'show zone': 2,
+                                'show nat-policy': 3,
+                                'show address': 2,
+                                'show service': 2
+                            }
+                            for cmd, delay in commands.items():
+                                try:
+                                    device_output[cmd] = connection.send_command_timing(cmd, delay_factor=delay)
+                                    print(f"  ✓ Collected: {cmd}")
+                                except Exception as e:
+                                    print(f"  ⚠ Failed {cmd}: {e}")
+
+                        elif device_type.startswith('cisco'):
+                            # Cisco IOS/IOS-XE comprehensive commands
+                            commands = {
+                                'show version': 2,
+                                'show running-config': 4,
+                                'show ip interface brief': 2,
+                                'show ip route': 2,
+                                'show interfaces': 3,
+                                'show vlan brief': 2,
+                                'show cdp neighbors detail': 2,
+                                'show inventory': 2,
+                                'show access-lists': 2,
+                                'show ip protocols': 2,
+                                'show spanning-tree': 2
+                            }
+                            for cmd, delay in commands.items():
+                                try:
+                                    device_output[cmd] = connection.send_command(cmd, delay_factor=delay)
+                                    print(f"  ✓ Collected: {cmd}")
+                                except Exception as e:
+                                    print(f"  ⚠ Failed {cmd}: {e}")
+
+                        elif device_type == 'linux':
+                            # Linux comprehensive commands
+                            commands = {
+                                'uname -a': 1,
+                                'hostname': 1,
+                                'ip addr': 1,
+                                'ip route': 1,
+                                'netstat -tulpn': 2,
+                                'ss -tulpn': 2,
+                                'df -h': 1,
+                                'free -h': 1,
+                                'lsblk': 1,
+                                'systemctl list-units --type=service --state=running': 2,
+                                'cat /etc/os-release': 1,
+                                'uptime': 1,
+                                'ps aux': 2
+                            }
+                            # Try iptables with sudo if credentials allow
+                            if config.get('secret'):
+                                commands['sudo iptables -L -n -v'] = 2
+
+                            for cmd, delay in commands.items():
+                                try:
+                                    device_output[cmd] = connection.send_command(cmd, delay_factor=delay)
+                                    print(f"  ✓ Collected: {cmd}")
+                                except Exception as e:
+                                    print(f"  ⚠ Failed {cmd}: {e}")
+
+                        else:
+                            # Generic device - try common commands
+                            try:
+                                device_output['show version'] = connection.send_command('show version', delay_factor=2)
+                                print(f"  ✓ Collected: show version")
+                            except:
+                                pass
+                            try:
+                                device_output['show running-config'] = connection.send_command('show running-config', delay_factor=3)
+                                print(f"  ✓ Collected: show running-config")
+                            except:
+                                pass
+
+                        print(f"RAG: Collected {len(device_output)} command outputs from {device_name}")
+
+                        # Create backup entry
+                        from datetime import datetime
+                        backup_id = f"{device_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                        self.device_backups[device_name] = type('Backup', (), {
+                            'backup_id': backup_id,
+                            'config_data': device_output,
+                            'timestamp': datetime.now()
+                        })()
+
+                        # Index in RAG
+                        index_result = self.rag_manager.index_device(
+                            device_name=device_name,
+                            device_type=device_type,
+                            vendor=vendor,
+                            device_output=device_output,
+                            device_ip=config.get('host')
+                        )
+
+                        if index_result["success"]:
+                            docs_added = index_result.get('documents_added', 0)
+                            status = index_result.get('status', 'indexed')
+                            if docs_added > 0:
+                                return True, f"✓ Connected to {device_name}\n✓ RAG indexed {docs_added} documents ({status})\n→ Go to 'RAG Search' tab to query!"
+                            else:
+                                return True, f"✓ Connected to {device_name}\n⚠ No documents indexed (status: {status})"
+                        else:
+                            error = index_result.get('error', 'Unknown error')
+                            return True, f"✓ Connected to {device_name}\n⚠ RAG indexing failed: {error}"
+                    except Exception as e:
+                        error_msg = str(e)
+                        print(f"Warning: RAG indexing failed: {error_msg}")
+                        import traceback
+                        traceback.print_exc()
+                        return True, f"✓ Connected to {device_name}\n⚠ RAG indexing error: {error_msg}"
+
+                return True, f"✓ Connected to {device_name}\n⚠ RAG auto-indexing is disabled"
                 
         except Exception as e:
             return False, f"Connection failed: {str(e)}"
     
+    def analyze_error_and_fix(self, error_output: str, original_command: str, device_name: str, device_type: str, vendor: str, user_intent: str) -> Dict[str, any]:
+        """Use AI to analyze error and generate corrected command"""
+        try:
+            prompt = f"""You are an expert network engineer debugging command execution errors.
+
+DEVICE INFORMATION:
+- Device: {device_name}
+- Type: {device_type}
+- Vendor: {vendor}
+
+USER'S ORIGINAL REQUEST:
+{user_intent}
+
+COMMAND THAT FAILED:
+{original_command}
+
+ERROR OUTPUT:
+{error_output}
+
+YOUR TASK:
+1. Analyze WHY the command failed (wrong syntax, wrong mode, missing prerequisites, etc.)
+2. Determine what the correct command should be
+3. Provide the fixed command that will work
+
+REASONING PROCESS:
+- What mode is the device likely in?
+- What is the correct syntax for this vendor?
+- Are there any prerequisites needed?
+- What does the error message tell us?
+
+RESPONSE FORMAT (JSON):
+{{
+    "reasoning": "Step-by-step explanation of why it failed and how to fix it",
+    "root_cause": "Brief description of the problem",
+    "corrected_command": "The fixed command or list of commands",
+    "confidence": "high/medium/low"
+}}
+
+Provide your analysis:"""
+
+            response = self.call_ai_api(prompt)
+
+            # Try to parse JSON response
+            try:
+                import json
+                # Extract JSON from response if it's wrapped in text
+                if "```json" in response:
+                    json_start = response.find("```json") + 7
+                    json_end = response.find("```", json_start)
+                    response = response[json_start:json_end].strip()
+                elif "```" in response:
+                    json_start = response.find("```") + 3
+                    json_end = response.find("```", json_start)
+                    response = response[json_start:json_end].strip()
+
+                analysis = json.loads(response)
+                return analysis
+            except:
+                # If JSON parsing fails, return basic structure
+                return {
+                    "reasoning": response,
+                    "root_cause": "Could not parse analysis",
+                    "corrected_command": original_command,
+                    "confidence": "low"
+                }
+        except Exception as e:
+            return {
+                "reasoning": f"Analysis failed: {str(e)}",
+                "root_cause": "AI analysis error",
+                "corrected_command": original_command,
+                "confidence": "low"
+            }
+
+    def execute_with_reasoning_loop(self, device_name: str, commands, user_intent: str, max_retries: int = 5):
+        """Execute commands with automatic error correction loop"""
+        retry_count = 0
+        current_commands = commands
+        reasoning_history = []
+
+        # Get device info
+        device_config = None
+        if device_name in DEVICE_INVENTORY:
+            device_config = DEVICE_INVENTORY[device_name]
+        elif hasattr(st.session_state, 'custom_devices') and device_name in st.session_state.custom_devices:
+            device_config = st.session_state.custom_devices[device_name]
+
+        device_type = device_config.get('device_type', 'unknown') if device_config else 'unknown'
+        vendor = device_config.get('vendor', 'unknown') if device_config else 'unknown'
+
+        while retry_count < max_retries:
+            print(f"\n{'='*60}")
+            print(f"REASONING LOOP - Attempt {retry_count + 1}/{max_retries}")
+            print(f"{'='*60}")
+
+            # Execute the command
+            result = self.execute_command(device_name, current_commands)
+
+            # Check if successful
+            if result['success'] and result['error'] is None:
+                # Check if output contains error indicators
+                output_lower = result['output'].lower()
+                error_indicators = ['error:', 'invalid', 'unknown command', 'syntax error', 'failed', '% ', 'not found', 'permission denied']
+
+                has_error = any(indicator in output_lower for indicator in error_indicators)
+
+                if not has_error:
+                    print(f"✓ SUCCESS on attempt {retry_count + 1}")
+                    result['reasoning_history'] = reasoning_history
+                    result['attempts'] = retry_count + 1
+                    result['final_status'] = 'success'
+                    return result
+                else:
+                    print(f"⚠ Command executed but output contains errors")
+                    error_output = result['output']
+            else:
+                print(f"✗ Command failed with error")
+                error_output = result.get('error', 'Unknown error') or result.get('output', '')
+
+            # Analyze the error and get correction
+            print(f"\n🤔 Analyzing error...")
+            analysis = self.analyze_error_and_fix(
+                error_output=error_output,
+                original_command=str(current_commands),
+                device_name=device_name,
+                device_type=device_type,
+                vendor=vendor,
+                user_intent=user_intent
+            )
+
+            reasoning_history.append({
+                'attempt': retry_count + 1,
+                'command': current_commands,
+                'error': error_output[:500],  # Truncate long errors
+                'analysis': analysis
+            })
+
+            print(f"\n💡 AI Reasoning:")
+            print(f"   Root Cause: {analysis.get('root_cause', 'Unknown')}")
+            print(f"   Confidence: {analysis.get('confidence', 'unknown')}")
+            print(f"   Fix: {analysis.get('corrected_command', 'No fix suggested')[:100]}...")
+
+            # Get corrected command
+            corrected = analysis.get('corrected_command', '')
+            if not corrected or corrected == str(current_commands):
+                print(f"\n❌ No valid correction found. Stopping.")
+                result['reasoning_history'] = reasoning_history
+                result['attempts'] = retry_count + 1
+                result['final_status'] = 'failed_no_correction'
+                return result
+
+            # Update command for next attempt
+            current_commands = corrected
+            retry_count += 1
+
+            print(f"\n🔄 Retrying with corrected command...")
+
+        # Max retries reached
+        print(f"\n❌ Max retries ({max_retries}) reached. Task not completed.")
+        result['reasoning_history'] = reasoning_history
+        result['attempts'] = max_retries
+        result['final_status'] = 'failed_max_retries'
+        return result
+
     def execute_command(self, device_name: str, commands):
         """Execute commands and return result"""
         start_time = time.time()
@@ -879,9 +1247,28 @@ st.title("⚡ Interact 1.0")
 st.markdown("*AI-Powered Network Management Interface*")
 
 # Create tabs
-tab1, tab2, tab3 = st.tabs(["💻 Command Interface", "🔧 Device Management", "📜 History"])
+tab1, tab2, tab3, tab4 = st.tabs(["💻 Command Interface", "🔧 Device Management", "📜 History", "🔍 RAG Search"])
 
 with tab1:
+    # RAG System Status Banner
+    if hasattr(st.session_state.device_manager, 'rag_manager') and st.session_state.device_manager.rag_manager is not None:
+        col_rag1, col_rag2, col_rag3 = st.columns([2, 1, 1])
+        with col_rag1:
+            st.success("✅ RAG System Active - Devices will be auto-indexed on connection")
+        with col_rag2:
+            try:
+                status = st.session_state.device_manager.rag_manager.get_status()
+                st.metric("Indexed Devices", status.get("indexed_devices", 0))
+            except:
+                st.metric("Indexed Devices", "...")
+        with col_rag3:
+            if st.button("🔍 Go to RAG Search"):
+                st.switch_page = "RAG Search"
+        st.divider()
+    else:
+        st.info("ℹ️ RAG system not initialized. Device configurations will still be backed up locally.")
+        st.divider()
+
     # Main interface
     col1, col2 = st.columns([1, 3])
 
@@ -940,13 +1327,15 @@ with tab1:
         )
         
         # Options
-        col2a, col2b, col2c = st.columns(3)
+        col2a, col2b, col2c, col2d = st.columns(4)
         with col2a:
             use_ai = st.checkbox("🤖 Use AI", value=True, help="Generate commands with AI")
         with col2b:
             auto_execute = st.checkbox("⚡ Auto Execute", value=True, help="Execute immediately")
         with col2c:
             translate_output = st.checkbox("🗣️ Human Explanation", value=False, help="Translate technical output to plain English")
+        with col2d:
+            use_reasoning_loop = st.checkbox("🔄 Auto-Fix Errors", value=False, help="Automatically retry failed commands with AI corrections (up to 5 attempts)")
         
         # Execute button
         if st.button("🚀 EXECUTE", type="primary", key="execute_btn"):
@@ -982,8 +1371,17 @@ with tab1:
                 
                 # Execute commands
                 if 'execute_commands' in locals() and execute_commands:
-                    with st.spinner(f"⚡ Executing on {selected_device}..."):
-                        result = st.session_state.device_manager.execute_command(selected_device, execute_commands)
+                    # Use reasoning loop if enabled
+                    if use_reasoning_loop:
+                        with st.spinner(f"🔄 Executing with auto-fix enabled (max 5 retries)..."):
+                            result = st.session_state.device_manager.execute_with_reasoning_loop(
+                                device_name=selected_device,
+                                commands=execute_commands,
+                                user_intent=user_input
+                            )
+                    else:
+                        with st.spinner(f"⚡ Executing on {selected_device}..."):
+                            result = st.session_state.device_manager.execute_command(selected_device, execute_commands)
                     
                     # Show results
                     st.markdown("---")
@@ -1050,6 +1448,86 @@ with tab1:
                                 st.code(cmd)
                         else:
                             st.code(result['commands'])
+
+                    # Display reasoning history if reasoning loop was used
+                    if use_reasoning_loop and result.get('reasoning_history'):
+                        st.markdown("---")
+                        st.subheader("🧠 AI Reasoning & Auto-Fix History")
+
+                        reasoning_history = result['reasoning_history']
+                        attempts = result.get('attempts', len(reasoning_history))
+                        final_status = result.get('final_status', 'unknown')
+
+                        # Summary metrics
+                        col1, col2, col3 = st.columns(3)
+                        with col1:
+                            st.metric("Total Attempts", attempts)
+                        with col2:
+                            status_emoji = "✅" if result['success'] else "❌"
+                            status_text = "Success" if result['success'] else "Failed"
+                            st.metric("Final Status", f"{status_emoji} {status_text}")
+                        with col3:
+                            if final_status == 'success':
+                                st.metric("Resolution", "Fixed ✅")
+                            elif final_status == 'failed_max_retries':
+                                st.metric("Resolution", "Max Retries")
+                            elif final_status == 'failed_no_correction':
+                                st.metric("Resolution", "No Fix Found")
+
+                        # Show each attempt
+                        for idx, attempt_data in enumerate(reasoning_history, 1):
+                            with st.expander(f"🔄 Attempt {idx} - {attempt_data['analysis'].get('root_cause', 'Unknown error')}", expanded=(idx == 1)):
+                                col1, col2 = st.columns([1, 1])
+
+                                with col1:
+                                    st.markdown("**❌ Command That Failed:**")
+                                    failed_cmd = attempt_data.get('command', 'Unknown')
+                                    if isinstance(failed_cmd, list):
+                                        for cmd in failed_cmd:
+                                            st.code(cmd)
+                                    else:
+                                        st.code(failed_cmd)
+
+                                    st.markdown("**📋 Error Output:**")
+                                    st.text_area(
+                                        "Error:",
+                                        value=attempt_data.get('error', 'No error output'),
+                                        height=150,
+                                        key=f"error_{idx}",
+                                        disabled=True
+                                    )
+
+                                with col2:
+                                    analysis = attempt_data['analysis']
+
+                                    st.markdown("**🧠 AI Analysis:**")
+                                    st.info(analysis.get('reasoning', 'No reasoning provided'))
+
+                                    st.markdown(f"**🎯 Root Cause:** {analysis.get('root_cause', 'Unknown')}")
+
+                                    confidence = analysis.get('confidence', 'unknown')
+                                    confidence_color = {
+                                        'high': '🟢',
+                                        'medium': '🟡',
+                                        'low': '🔴'
+                                    }.get(confidence.lower(), '⚪')
+                                    st.markdown(f"**{confidence_color} Confidence:** {confidence.upper()}")
+
+                                    st.markdown("**✅ Corrected Command:**")
+                                    corrected = analysis.get('corrected_command', 'None')
+                                    if isinstance(corrected, list):
+                                        for cmd in corrected:
+                                            st.code(cmd)
+                                    else:
+                                        st.code(corrected)
+
+                        # Show final resolution
+                        if result['success']:
+                            st.success(f"✅ **Successfully resolved after {attempts} attempt(s)!**")
+                        elif final_status == 'failed_max_retries':
+                            st.error(f"❌ **Failed to resolve after {attempts} attempts (max retries reached)**")
+                        elif final_status == 'failed_no_correction':
+                            st.error(f"❌ **AI could not suggest a valid correction**")
 
 with tab2:
     st.header("🔧 Device Management")
@@ -1256,5 +1734,304 @@ with tab3:
                     )
     else:
         st.info("No command history yet. Execute some commands to see history here.")
+
+with tab4:
+    st.header("🔍 RAG-Powered Configuration Search")
+    st.markdown("*Intelligent semantic search across all indexed device configurations*")
+
+    # Check if RAG is available
+    if not hasattr(st.session_state.device_manager, 'rag_manager') or st.session_state.device_manager.rag_manager is None:
+        st.warning("⚠ RAG system is not available. Please ensure RAG dependencies are installed.")
+        st.code("pip install chromadb sentence-transformers torch transformers", language="bash")
+        st.info("RAG system is configured to use DeepSeek for intelligent query responses")
+    else:
+        rag_manager = st.session_state.device_manager.rag_manager
+
+        # System Status
+        st.subheader("📊 System Status")
+
+        try:
+            status = rag_manager.get_status()
+
+            col1, col2, col3, col4 = st.columns(4)
+
+            with col1:
+                # Show DeepSeek if it's the primary LLM, otherwise show Claude
+                primary_llm = status.get("primary_llm", "None")
+                if primary_llm == "DeepSeek":
+                    deepseek_status = "🟢 Online" if status.get("deepseek_available") else "🔴 Offline"
+                    st.metric("DeepSeek", deepseek_status)
+                else:
+                    claude_status = "🟢 Online" if status.get("claude_available") else "🔴 Offline"
+                    st.metric("Claude Opus 4.5", claude_status)
+
+            with col2:
+                ollama_status = "🟢 Available" if status.get("ollama_available") else "🔴 Unavailable"
+                st.metric("Ollama (Fallback)", ollama_status)
+
+            with col3:
+                st.metric("Indexed Devices", status.get("indexed_devices", 0))
+
+            with col4:
+                st.metric("Total Documents", status.get("total_documents", 0))
+
+            # Show indexed devices
+            if status.get("device_names"):
+                with st.expander("📋 Indexed Devices"):
+                    for device in status["device_names"]:
+                        summary = rag_manager.get_device_summary(device)
+                        st.write(f"**{device}**: {summary.get('total_documents', 0)} documents")
+                        if summary.get('data_types'):
+                            data_types_str = ", ".join([f"{dt} ({count})" for dt, count in summary['data_types'].items()])
+                            st.caption(f"   └─ {data_types_str}")
+
+        except Exception as e:
+            st.error(f"Error getting RAG status: {str(e)}")
+
+        st.divider()
+
+        # Query Interface
+        st.subheader("🔎 Search Configuration")
+
+        # Device filter
+        indexed_devices = rag_manager.list_devices()
+        if indexed_devices:
+            device_filter = st.multiselect(
+                "Filter by Device (leave empty for all devices)",
+                options=indexed_devices,
+                default=[]
+            )
+        else:
+            device_filter = []
+            st.info("No devices indexed yet. Connect to devices to automatically index their configurations.")
+
+        # Data type filter
+        data_type_filter = st.selectbox(
+            "Filter by Data Type (optional)",
+            options=["All Types", "firewall_rule", "interface_config", "routing_config", "configuration", "nat_rule"],
+            index=0
+        )
+
+        # Natural language query
+        st.markdown("### Ask a Question")
+
+        # Query examples
+        with st.expander("💡 Example Queries"):
+            st.markdown("""
+            **Firewall Rules:**
+            - Show me all rules from 10.10.10.0/24 to 20.20.20.0/24
+            - Find all firewall rules allowing port 8443
+            - What rules exist for IP address 10.10.10.10?
+            - List all deny rules on PA01
+
+            **Interface Configuration:**
+            - Show all interfaces with IP 192.168.1.x
+            - What interfaces are configured on R1?
+
+            **Routing:**
+            - Show me OSPF configuration
+            - What static routes are configured?
+
+            **General:**
+            - Show me security policies for the trust zone
+            - Find NAT rules translating 10.0.0.0/8
+            """)
+
+        user_query = st.text_area(
+            "Enter your natural language query:",
+            placeholder="Example: Show me all firewall rules from 10.10.10.0/24 to 20.20.20.0/24",
+            height=100
+        )
+
+        # Search button
+        col1, col2 = st.columns([1, 4])
+        with col1:
+            search_button = st.button("🔍 Search", type="primary", use_container_width=True)
+        with col2:
+            if st.button("🧪 Test RAG System", use_container_width=True):
+                with st.spinner("Testing RAG system components..."):
+                    test_results = rag_manager.test_system()
+
+                st.subheader("Test Results")
+                col1, col2, col3, col4 = st.columns(4)
+
+                with col1:
+                    status = "✅ PASS" if test_results.get("embeddings") else "❌ FAIL"
+                    st.metric("Embeddings", status)
+
+                with col2:
+                    status = "✅ PASS" if test_results.get("chromadb") else "❌ FAIL"
+                    st.metric("ChromaDB", status)
+
+                with col3:
+                    status = "✅ PASS" if test_results.get("claude") else "❌ FAIL"
+                    st.metric("Claude", status)
+
+                with col4:
+                    status = "✅ PASS" if test_results.get("ollama") else "❌ FAIL"
+                    st.metric("Ollama", status)
+
+                if test_results.get("overall"):
+                    st.success("✅ All systems operational!")
+                else:
+                    st.warning("⚠ Some components failed. Check individual test results above.")
+
+        # Execute search
+        if search_button and user_query:
+            with st.spinner("🔍 Searching configurations with RAG..."):
+                try:
+                    # Prepare filters
+                    device_filter_list = device_filter if device_filter else None
+                    data_type = None if data_type_filter == "All Types" else data_type_filter
+
+                    # Execute query
+                    result = rag_manager.query(
+                        question=user_query,
+                        device_filter=device_filter_list,
+                        data_type_filter=data_type
+                    )
+
+                    if result.get("success"):
+                        # Show LLM used
+                        llm_badge = f"**Generated by:** {result.get('llm_used', 'Unknown')}"
+                        st.success(f"✅ Search completed! {llm_badge}")
+
+                        # Show answer
+                        st.markdown("### 📝 Answer")
+                        st.markdown(result["answer"])
+
+                        # Show extracted metadata
+                        if result.get("extracted_metadata"):
+                            with st.expander("🔍 Extracted Search Criteria"):
+                                metadata = result["extracted_metadata"]
+                                if metadata.get("ip_addresses") or metadata.get("ip_ranges"):
+                                    st.write("**IP Addresses:**", metadata.get("ip_addresses", []) + metadata.get("ip_ranges", []))
+                                if metadata.get("ports"):
+                                    st.write("**Ports:**", metadata["ports"])
+                                if metadata.get("protocols"):
+                                    st.write("**Protocols:**", metadata["protocols"])
+                                if metadata.get("actions"):
+                                    st.write("**Actions:**", metadata["actions"])
+
+                        # Show sources
+                        if result.get("sources"):
+                            st.markdown(f"### 📚 Sources ({result.get('num_sources', 0)} documents)")
+
+                            for idx, source in enumerate(result["sources"], 1):
+                                device_name = source.get("device_name", "Unknown")
+                                data_type = source.get("data_type", "config")
+                                extracted_at = source.get("extracted_at", "Unknown")
+
+                                with st.expander(f"Source {idx}: {device_name} - {data_type}"):
+                                    col1, col2 = st.columns(2)
+
+                                    with col1:
+                                        st.write(f"**Device:** {device_name}")
+                                        st.write(f"**Type:** {source.get('device_type', 'Unknown')}")
+                                        st.write(f"**Vendor:** {source.get('vendor', 'Unknown')}")
+
+                                    with col2:
+                                        st.write(f"**Data Type:** {data_type}")
+                                        st.write(f"**Extracted:** {extracted_at[:19] if extracted_at != 'Unknown' else 'Unknown'}")
+
+                                    # Show specific firewall rule details if available
+                                    if data_type == "firewall_rule":
+                                        st.markdown("**Firewall Rule Details:**")
+                                        if source.get("rule_name"):
+                                            st.write(f"• Rule: {source['rule_name']}")
+                                        if source.get("source_ips"):
+                                            st.write(f"• Source: {source['source_ips']}")
+                                        if source.get("dest_ips"):
+                                            st.write(f"• Destination: {source['dest_ips']}")
+                                        if source.get("contains_ports"):
+                                            st.write(f"• Ports: {source['contains_ports']}")
+                                        if source.get("action"):
+                                            st.write(f"• Action: {source['action']}")
+
+                        else:
+                            st.warning("No matching documents found in RAG system.")
+
+                    else:
+                        st.error(f"❌ Search failed: {result.get('error', 'Unknown error')}")
+
+                except Exception as e:
+                    st.error(f"Error during search: {str(e)}")
+                    st.exception(e)
+
+        elif search_button:
+            st.warning("Please enter a search query.")
+
+        # Manual indexing section
+        st.divider()
+        st.subheader("🔄 Manual Indexing")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.markdown("**Force Re-index Device**")
+            st.caption("Re-index a device even if it hasn't changed")
+
+            if indexed_devices:
+                reindex_device = st.selectbox(
+                    "Select device to re-index:",
+                    options=indexed_devices,
+                    key="reindex_device"
+                )
+
+                if st.button("🔄 Re-index Device"):
+                    # Get device from backups
+                    if reindex_device in st.session_state.device_manager.device_backups:
+                        backup = st.session_state.device_manager.device_backups[reindex_device]
+
+                        with st.spinner(f"Re-indexing {reindex_device}..."):
+                            try:
+                                # Get device config
+                                from config import get_device_config
+                                config = get_device_config(reindex_device)
+
+                                result = rag_manager.index_device(
+                                    device_name=reindex_device,
+                                    device_type=backup.device_type,
+                                    vendor=config.get("vendor", "unknown"),
+                                    device_output=backup.config_data,
+                                    device_ip=config.get("host", ""),
+                                    force_reindex=True
+                                )
+
+                                if result["success"]:
+                                    st.success(f"✅ Re-indexed {reindex_device}: {result['documents_added']} documents")
+                                else:
+                                    st.error(f"❌ Re-indexing failed: {result.get('error', 'Unknown')}")
+
+                            except Exception as e:
+                                st.error(f"Error: {str(e)}")
+                    else:
+                        st.warning(f"No backup available for {reindex_device}. Connect to device first.")
+
+        with col2:
+            st.markdown("**Delete Device Index**")
+            st.caption("Remove all indexed data for a device")
+
+            if indexed_devices:
+                delete_device = st.selectbox(
+                    "Select device to delete:",
+                    options=indexed_devices,
+                    key="delete_device"
+                )
+
+                if st.button("🗑️ Delete Index", type="secondary"):
+                    if st.confirm("Are you sure? This will remove all indexed data for this device."):
+                        with st.spinner(f"Deleting index for {delete_device}..."):
+                            try:
+                                success = rag_manager.delete_device(delete_device)
+
+                                if success:
+                                    st.success(f"✅ Deleted index for {delete_device}")
+                                    st.rerun()
+                                else:
+                                    st.error("❌ Failed to delete index")
+
+                            except Exception as e:
+                                st.error(f"Error: {str(e)}")
 
 
