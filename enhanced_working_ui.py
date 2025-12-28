@@ -126,6 +126,11 @@ COMPREHENSIVE_VENDORS = {
         'name': '🔧 Generic/Other',
         'types': ['generic', 'generic_termserver'],
         'description': 'Universal Connection'
+    },
+    'microsoft': {
+        'name': '🪟 Microsoft Windows Server',
+        'types': ['windows_server', 'windows_server_2019', 'windows_server_2022'],
+        'description': 'DNS Server, Active Directory, PowerShell'
     }
 }
 
@@ -522,7 +527,34 @@ Please translate the above technical output into human-friendly language:"""
             device_type = device_config.get('device_type', 'unknown')
             vendor = device_config.get('vendor', 'unknown')
             device_description = device_config.get('description', 'Unknown Device')
-            
+
+            # ========== ROUTE TO CLAUDE OPUS FOR WINDOWS DNS ==========
+            if vendor == 'microsoft' and device_type in ['windows_server', 'windows_server_2019', 'windows_server_2022']:
+                from windows_dns_ai import WindowsDNSCommandGenerator
+
+                dns_generator = WindowsDNSCommandGenerator()
+
+                # Get RAG context if available
+                device_context = None
+                if self.rag_manager:
+                    try:
+                        context_query = self.rag_manager.query(
+                            question=f"What is the current DNS configuration on {device_name}?",
+                            device_filter=[device_name]
+                        )
+                        if context_query.get('success'):
+                            device_context = context_query.get('answer', '')
+                    except Exception as e:
+                        print(f"RAG context retrieval error: {e}")
+
+                commands = dns_generator.generate_dns_commands(
+                    user_request=user_input,
+                    device_name=device_name,
+                    device_context=device_context
+                )
+
+                return commands
+
             # Create vendor and device-specific prompt
             if device_type == 'paloalto_panos':
                 # MANDATORY TEMPLATE FOR PALO ALTO
@@ -707,7 +739,74 @@ Convert this instruction: {user_input}"""
                         print(f"Warning: RAG indexing failed: {e}")
 
                 return True, f"Connected to VMware {device_name}\n{test_output}"
-            
+
+            # Handle Windows Server devices with WinRM
+            elif vendor == 'microsoft' and device_type in ['windows_server', 'windows_server_2019', 'windows_server_2022']:
+                from winrm_handler import WindowsServerConnection
+
+                winrm_conn = WindowsServerConnection(
+                    host=config['host'],
+                    username=config['username'],
+                    password=config['password'],
+                    port=config.get('port', 5985)
+                )
+
+                winrm_conn.connect()
+                test_output = winrm_conn.execute_powershell('Get-Service -Name DNS')
+
+                self.connections[device_name] = winrm_conn
+
+                # Auto-index in RAG system
+                if self.rag_manager and RAG_CONFIG.get("auto_index_on_connect", True):
+                    try:
+                        print(f"RAG: Collecting DNS configuration from {device_name}...")
+
+                        # Collect comprehensive DNS configuration
+                        dns_output = {}
+                        dns_commands = {
+                            'dns_service': 'Get-Service -Name DNS',
+                            'zones': 'Get-DnsServerZone | ConvertTo-Json',
+                            'settings': 'Get-DnsServer | ConvertTo-Json',
+                            'forwarders': 'Get-DnsServerForwarder | ConvertTo-Json',
+                            'statistics': 'Get-DnsServerStatistics | ConvertTo-Json'
+                        }
+
+                        for key, cmd in dns_commands.items():
+                            try:
+                                result = winrm_conn.execute_powershell(cmd)
+                                if result['exit_code'] == 0:
+                                    dns_output[key] = result['stdout']
+                                    print(f"  ✓ Collected: {key}")
+                                else:
+                                    print(f"  ⚠ Failed {key}: {result['stderr']}")
+                            except Exception as e:
+                                print(f"  ⚠ Error {key}: {e}")
+
+                        # Create backup entry
+                        from datetime import datetime
+                        backup_id = f"{device_name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                        self.device_backups[device_name] = type('Backup', (), {
+                            'backup_id': backup_id,
+                            'config_data': dns_output,
+                            'timestamp': datetime.now()
+                        })()
+
+                        # Index in RAG
+                        index_result = self.rag_manager.index_device(
+                            device_name=device_name,
+                            device_type=device_type,
+                            vendor=vendor,
+                            device_output=dns_output,
+                            device_ip=config.get('host')
+                        )
+
+                        if index_result["success"]:
+                            return True, f"Connected to Windows Server {device_name}, indexed {index_result['documents_added']} DNS documents in RAG\nDNS Service: Running"
+                    except Exception as e:
+                        print(f"Warning: RAG indexing failed: {e}")
+
+                return True, f"Connected to Windows Server {device_name}, DNS service verified"
+
             # Handle regular netmiko devices
             else:
                 netmiko_config = {k: v for k, v in config.items() if k not in ['description', 'capabilities', 'vendor']}
@@ -1087,7 +1186,30 @@ Provide your analysis:"""
                         cmd_output = self._execute_vmware_command(connection, cmd)
                         outputs.append(f"Command: {cmd}\n{cmd_output}\n" + "="*40)
                     output = "\n".join(outputs)
-            
+
+            # Handle Windows Server PowerShell commands
+            elif vendor == 'microsoft':
+                from winrm_handler import WindowsServerConnection
+                if isinstance(connection, WindowsServerConnection):
+                    if isinstance(commands, list):
+                        outputs = []
+                        for cmd in commands:
+                            try:
+                                result = connection.execute_powershell(cmd)
+                                if result['exit_code'] == 0:
+                                    outputs.append(f"Command: {cmd}\n{result['stdout']}\n" + "="*40)
+                                else:
+                                    outputs.append(f"Command: {cmd}\nError: {result['stderr']}\n" + "="*40)
+                            except Exception as e:
+                                outputs.append(f"Command: {cmd}\nException: {str(e)}\n" + "="*40)
+                        output = "\n".join(outputs)
+                    else:
+                        # Single command
+                        result = connection.execute_powershell(commands)
+                        output = result['stdout'] if result['exit_code'] == 0 else f"Error: {result['stderr']}"
+                else:
+                    output = "Error: Not connected to Windows Server via WinRM"
+
             # Handle regular netmiko commands
             elif isinstance(commands, list):
                 # Multiple commands
@@ -1579,12 +1701,20 @@ with tab2:
             password = st.text_input("Password", type="password")
             
             # Set default port based on vendor
-            default_port = 443 if vendor == 'vmware' else 22
+            if vendor == 'vmware':
+                default_port = 443
+            elif vendor == 'microsoft':
+                default_port = 5985  # WinRM HTTP
+            else:
+                default_port = 22
+
             port = st.number_input("Port", value=default_port, min_value=1, max_value=65535)
-            
-            # Show port hint for VMware
+
+            # Show port hints
             if vendor == 'vmware':
                 st.caption("💡 VMware vCenter typically uses port 443 (HTTPS) or 80 (HTTP)")
+            elif vendor == 'microsoft':
+                st.caption("💡 Windows Server WinRM uses port 5985 (HTTP) or 5986 (HTTPS)")
             
             # Optional settings
             with st.expander("Advanced Settings"):

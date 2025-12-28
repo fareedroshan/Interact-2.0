@@ -169,7 +169,8 @@ DEVICE_TEMPLATES = {
     "juniper_junos": {"device_type": "juniper_junos", "port": 22, "timeout": 30, "session_timeout": 60},
     "aruba_os": {"device_type": "aruba_os", "port": 22, "timeout": 30, "session_timeout": 60},
     "checkpoint_gaia": {"device_type": "checkpoint_gaia", "port": 22, "timeout": 30, "session_timeout": 60},
-    "linux": {"device_type": "linux", "port": 22, "timeout": 30, "session_timeout": 60}
+    "linux": {"device_type": "linux", "port": 22, "timeout": 30, "session_timeout": 60},
+    "windows_server": {"device_type": "windows_server", "port": 5985, "timeout": 60, "session_timeout": 120}  # WinRM HTTP
 }
 
 # Device Categories for UI organization

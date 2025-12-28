@@ -72,3 +72,6 @@ sentence-transformers>=2.3.1
 torch>=2.1.0
 transformers>=4.36.0
 hnswlib>=0.8.0
+
+# Windows Remote Management
+pywinrm>=0.4.3

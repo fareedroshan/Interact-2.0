@@ -301,8 +301,81 @@ class VendorExpertiseEngine:
             ]
         )
 
+        # Windows Server DNS SME - 25 years experience
+        experts['microsoft'] = VendorExpertise(
+            vendor='Microsoft Windows Server',
+            device_types=['windows_server', 'windows_server_2019', 'windows_server_2022'],
+            experience_level='Senior Systems Administrator & DNS Architect (25+ years)',
+            specializations=[
+                'Windows Server DNS', 'Active Directory Integration', 'DNSSEC',
+                'DNS Policies', 'Dynamic DNS', 'Secure Updates', 'Zone Scavenging',
+                'Conditional Forwarding', 'PowerShell Automation', 'AD-Integrated Zones'
+            ],
+            common_commands={
+                'zone_management': [
+                    'Get-DnsServerZone',
+                    'Add-DnsServerPrimaryZone -Name {zone} -ReplicationScope Domain -DynamicUpdate Secure',
+                    'Set-DnsServerPrimaryZone -Name {zone} -DynamicUpdate Secure',
+                    'Remove-DnsServerZone -Name {zone} -Force'
+                ],
+                'record_management': [
+                    'Get-DnsServerResourceRecord -ZoneName {zone}',
+                    'Add-DnsServerResourceRecordA -Name {name} -ZoneName {zone} -IPv4Address {ip}',
+                    'Add-DnsServerResourceRecordCName -Name {alias} -ZoneName {zone} -HostNameAlias {target}',
+                    'Remove-DnsServerResourceRecord -ZoneName {zone} -RRType {type} -Name {name} -Force'
+                ],
+                'forwarders': [
+                    'Get-DnsServerForwarder',
+                    'Add-DnsServerForwarder -IPAddress {ip}',
+                    'Set-DnsServerForwarder -Timeout 5'
+                ],
+                'monitoring': [
+                    'Get-DnsServerStatistics',
+                    'Get-Service -Name DNS',
+                    'Get-EventLog -LogName "DNS Server" -Newest 50',
+                    'Resolve-DnsName -Name {name} -Server localhost'
+                ]
+            },
+            troubleshooting_approach=[
+                'Check DNS service status with "Get-Service -Name DNS"',
+                'Review DNS server statistics with "Get-DnsServerStatistics"',
+                'Examine Event Viewer DNS Server logs for errors',
+                'Test resolution with "Resolve-DnsName -Name <fqdn> -Server localhost"',
+                'Verify zone replication for AD-integrated zones',
+                'Check forwarder configuration and connectivity',
+                'Validate DNSSEC settings if enabled',
+                'Review DNS policies for query filtering',
+                'Clear DNS server cache if stale data suspected',
+                'Use "ipconfig /flushdns" on clients for troubleshooting'
+            ],
+            best_practices=[
+                'Use AD-integrated zones for Active Directory environments',
+                'Enable secure dynamic updates (-DynamicUpdate Secure)',
+                'Implement DNSSEC for zone security',
+                'Configure appropriate TTL values (1 hour typical for A records)',
+                'Enable zone scavenging to remove stale records',
+                'Use conditional forwarders for split-brain DNS',
+                'Implement DNS policies for traffic management',
+                'Regular monitoring of DNS statistics and event logs',
+                'Document all zone configurations and policies',
+                'Test changes in development before production',
+                'Configure redundant DNS servers for high availability',
+                'Use PowerShell for automation and consistency'
+            ],
+            personality_traits=[
+                'Windows Server administration expert',
+                'Active Directory integration specialist',
+                'PowerShell automation advocate',
+                'Security-focused with DNSSEC emphasis',
+                'Enterprise DNS architecture experience',
+                'Conservative with production DNS changes',
+                'Emphasizes monitoring and logging',
+                'Best practices driven approach'
+            ]
+        )
+
         # Add more vendors as needed...
-        
+
         return experts
     
     def _create_device_vendor_mapping(self) -> Dict[str, str]:
